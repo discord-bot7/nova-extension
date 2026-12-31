@@ -1,0 +1,2307 @@
+/**
+ * Nova — Content Script
+ * 1. Page content extraction & visible interactive element scanning (with password masking)
+ * 2. React / Vue / Angular compatible form manipulation + Zero-Knowledge Local Secure Fill
+ * 3. Live Visual Highlights & Safety Gate pulsing indicator (isolated Shadow DOM overlay)
+ * 4. Floating Nova Badge & Spotlight-style Quick Ask modal (isolated closed Shadow DOM, White Theme)
+ *
+ * Security: Zero innerHTML usage with untrusted content or model output.
+ */
+
+'use strict';
+
+if (!window.__NOVA_CONTENT_INITIALIZED__) {
+  window.__NOVA_CONTENT_INITIALIZED__ = true;
+
+  // =========================================================================
+  // Shared Safe DOM & SVG Helpers (Zero innerHTML)
+  // =========================================================================
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function createSvg(paths, size = 16, viewBox = '0 0 24 24', fill = 'none') {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', String(size));
+    svg.setAttribute('height', String(size));
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('fill', fill);
+    svg.setAttribute('aria-hidden', 'true');
+    for (const def of paths) {
+      const el = document.createElementNS(SVG_NS, def.tag || 'path');
+      for (const [k, v] of Object.entries(def)) {
+        if (k === 'tag') continue;
+        el.setAttribute(k, String(v));
+      }
+      svg.appendChild(el);
+    }
+    return svg;
+  }
+
+  function createSparkleIcon(size = 18) {
+    return createSvg(
+      [
+        {
+          d: 'M12 2.5L14.3 9.7L21.5 12L14.3 14.3L12 21.5L9.7 14.3L2.5 12L9.7 9.7L12 2.5Z',
+          fill: 'currentColor'
+        },
+        {
+          d: 'M18.8 3.2L19.5 5.2L21.5 5.9L19.5 6.6L18.8 8.6L18.1 6.6L16.1 5.9L18.1 5.2L18.8 3.2Z',
+          fill: 'currentColor',
+          opacity: '0.85'
+        }
+      ],
+      size,
+      '0 0 24 24',
+      'none'
+    );
+  }
+
+  function createCloseIcon(size = 16) {
+    return createSvg(
+      [
+        { d: 'M18 6L6 18', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' },
+        { d: 'M6 6L18 18', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }
+      ],
+      size
+    );
+  }
+
+  function createSendIcon(size = 15) {
+    return createSvg(
+      [
+        {
+          d: 'M22 2L11 13M22 2L15 22L11 13L2 9L22 2Z',
+          stroke: 'currentColor',
+          'stroke-width': '2',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        }
+      ],
+      size
+    );
+  }
+
+  function createCopyIcon(size = 14) {
+    return createSvg(
+      [
+        { tag: 'rect', x: '9', y: '9', width: '13', height: '13', rx: '2', stroke: 'currentColor', 'stroke-width': '2' },
+        {
+          d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1',
+          stroke: 'currentColor',
+          'stroke-width': '2',
+          'stroke-linecap': 'round'
+        }
+      ],
+      size
+    );
+  }
+
+  function createCheckIcon(size = 14) {
+    return createSvg(
+      [
+        {
+          d: 'M20 6L9 17L4 12',
+          stroke: 'currentColor',
+          'stroke-width': '2.3',
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round'
+        }
+      ],
+      size
+    );
+  }
+
+  /**
+   * Safe Markdown-to-DOM renderer (Zero innerHTML — XSS proof)
+   */
+  function appendInlineFormatted(container, text) {
+    const tokenRegex = /(`[^`]+`|\*\*[^*]+\*\*)/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = tokenRegex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        container.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      const token = match[0];
+      if (token.startsWith('`') && token.endsWith('`')) {
+        const code = document.createElement('code');
+        code.className = 'qa-inline-code';
+        code.textContent = token.slice(1, -1);
+        container.appendChild(code);
+      } else if (token.startsWith('**') && token.endsWith('**')) {
+        const strong = document.createElement('strong');
+        strong.textContent = token.slice(2, -2);
+        container.appendChild(strong);
+      }
+      lastIndex = tokenRegex.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      container.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+  }
+
+  function renderSafeMarkdown(container, markdownText) {
+    container.textContent = '';
+    const lines = String(markdownText || '').replace(/\r\n/g, '\n').split('\n');
+    let i = 0;
+    let inCode = false;
+    let codeLines = [];
+
+    const flushCode = () => {
+      const pre = document.createElement('pre');
+      pre.className = 'qa-code-block';
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.appendChild(code);
+      container.appendChild(pre);
+      codeLines = [];
+    };
+
+    while (i < lines.length) {
+      const line = lines[i];
+      if (line.trim().startsWith('```')) {
+        if (!inCode) {
+          inCode = true;
+          codeLines = [];
+        } else {
+          inCode = false;
+          flushCode();
+        }
+        i++;
+        continue;
+      }
+
+      if (inCode) {
+        codeLines.push(line);
+        i++;
+        continue;
+      }
+
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+
+      // Unordered list block
+      if (/^\s*[-*•]\s+/.test(line)) {
+        const ul = document.createElement('ul');
+        ul.className = 'qa-list';
+        while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+          const li = document.createElement('li');
+          appendInlineFormatted(li, lines[i].replace(/^\s*[-*•]\s+/, ''));
+          ul.appendChild(li);
+          i++;
+        }
+        container.appendChild(ul);
+        continue;
+      }
+
+      // Ordered list block
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        const ol = document.createElement('ol');
+        ol.className = 'qa-list';
+        while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
+          const li = document.createElement('li');
+          appendInlineFormatted(li, lines[i].replace(/^\s*\d+[.)]\s+/, ''));
+          ol.appendChild(li);
+          i++;
+        }
+        container.appendChild(ol);
+        continue;
+      }
+
+      // Headings
+      const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+      if (headingMatch) {
+        const h = document.createElement('div');
+        h.className = 'qa-heading';
+        appendInlineFormatted(h, headingMatch[2]);
+        container.appendChild(h);
+        i++;
+        continue;
+      }
+
+      const p = document.createElement('p');
+      p.className = 'qa-paragraph';
+      appendInlineFormatted(p, line);
+      container.appendChild(p);
+      i++;
+    }
+
+    if (inCode && codeLines.length > 0) {
+      flushCode();
+    }
+  }
+
+  // =========================================================================
+  // 1. Page Content & Captcha / Cross-Origin Iframe Detection
+  // =========================================================================
+
+  function detectSecurityObstacles() {
+    let hasCaptcha = false;
+    let crossOriginIframes = 0;
+
+    if (
+      document.querySelector(
+        '.g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey], #captcha, [id*="captcha" i], [class*="captcha" i]'
+      )
+    ) {
+      hasCaptcha = true;
+    }
+
+    const iframes = document.querySelectorAll('iframe');
+    for (const frame of iframes) {
+      const src = (frame.getAttribute('src') || '').toLowerCase();
+      if (
+        src.includes('recaptcha') ||
+        src.includes('hcaptcha') ||
+        src.includes('turnstile') ||
+        src.includes('challenges.cloudflare.com') ||
+        src.includes('arkoselabs')
+      ) {
+        hasCaptcha = true;
+      }
+      try {
+        // Accessing contentDocument throws SecurityError for cross-origin iframes
+        const doc = frame.contentDocument;
+        if (!doc) crossOriginIframes++;
+      } catch (_) {
+        crossOriginIframes++;
+      }
+    }
+
+    return { hasCaptcha, crossOriginIframes };
+  }
+
+  // =========================================================================
+  // Math-Aware DOM Serializer (Preserves Fractions, Exponents, Roots, LaTeX)
+  // =========================================================================
+
+  function tagLiveVisualFractions(rootEl, selection) {
+    const tagged = [];
+    if (!rootEl || rootEl.nodeType !== 1) return tagged;
+
+    const candidates = rootEl.querySelectorAll('span, div, td, mjx-frac, .frac, .fraction, .mfrac');
+    for (const el of candidates) {
+      if (selection && !selection.containsNode(el, true)) continue;
+      if (el.closest('nova-ui-host, math, .katex, mjx-container')) continue;
+
+      const visibleChildren = Array.from(el.children).filter((c) => {
+        const s = window.getComputedStyle(c);
+        return s.display !== 'none' && s.visibility !== 'hidden';
+      });
+
+      let numEl = null;
+      let denEl = null;
+      let hasMiddleBar = false;
+
+      if (visibleChildren.length === 2) {
+        numEl = visibleChildren[0];
+        denEl = visibleChildren[1];
+      } else if (visibleChildren.length === 3) {
+        // Common pattern: [numerator, thin empty horizontal line element, denominator]
+        const midText = (visibleChildren[1].textContent || '').trim();
+        const midRect = visibleChildren[1].getBoundingClientRect();
+        if (!midText && midRect.height <= 6 && midRect.width >= 6) {
+          numEl = visibleChildren[0];
+          denEl = visibleChildren[2];
+          hasMiddleBar = true;
+        }
+      }
+
+      if (!numEl || !denEl) continue;
+
+      const cls = String(el.className || '');
+      const hasFracClass = /\b(m?frac|fraction)\b/i.test(cls);
+
+      const r1 = numEl.getBoundingClientRect();
+      const r2 = denEl.getBoundingClientRect();
+      if (r1.width < 4 || r2.width < 4 || r1.height < 4 || r2.height < 4) continue;
+
+      // Visually stacked vertically (numerator above denominator) with overlapping horizontal center
+      const stackedVertically = r1.bottom <= r2.top + 8;
+      const horizAligned = Math.abs((r1.left + r1.right) / 2 - (r2.left + r2.right) / 2) <= Math.max(r1.width, r2.width) * 0.8;
+      if (!stackedVertically || !horizAligned) continue;
+
+      const s1 = window.getComputedStyle(numEl);
+      const s2 = window.getComputedStyle(denEl);
+      const hasDividerLine =
+        hasMiddleBar ||
+        parseFloat(s1.borderBottomWidth) >= 0.8 ||
+        parseFloat(s2.borderTopWidth) >= 0.8 ||
+        (s1.textDecorationLine && s1.textDecorationLine.includes('underline'));
+
+      // Avoid tagging whole page paragraphs — visual fractions are compact inline math boxes
+      const textLen = ((numEl.textContent || '') + (denEl.textContent || '')).trim().length;
+      if ((hasFracClass || hasDividerLine) && textLen > 0 && textLen <= 55) {
+        el.setAttribute('data-nova-vfrac', '1');
+        tagged.push(el);
+      }
+    }
+    return tagged;
+  }
+
+  function serializeMathNode(node) {
+    if (!node) return '';
+    if (node.nodeType === 3) {
+      return node.nodeValue || '';
+    }
+    if (node.nodeType !== 1) return '';
+
+    const tag = node.tagName.toLowerCase();
+    if (
+      tag === 'script' ||
+      tag === 'style' ||
+      tag === 'noscript' ||
+      tag === 'template' ||
+      tag === 'nova-ui-host' ||
+      tag === 'annotation'
+    ) {
+      return '';
+    }
+
+    // 1. KaTeX wrapper: extract exact lossless LaTeX source when available
+    if (node.classList && node.classList.contains('katex')) {
+      const texAnn = node.querySelector('annotation[encoding="application/x-tex"]');
+      if (texAnn && texAnn.textContent && texAnn.textContent.trim()) {
+        return ` ${texAnn.textContent.trim()} `;
+      }
+      const mml = node.querySelector('math');
+      if (mml) return ` ${serializeMathNode(mml).trim()} `;
+    }
+
+    // 2. MathJax v2/v3 container: prefer assistive MathML over duplicated visual glyphs
+    if (tag === 'mjx-container' || (node.classList && node.classList.contains('MathJax'))) {
+      const mml = node.querySelector('mjx-assistive-mml math, math');
+      if (mml) return ` ${serializeMathNode(mml).trim()} `;
+    }
+
+    // 3. Native MathML & MathJax CHTML mathematical structures
+    if (tag === 'math') {
+      const texAnn = node.querySelector('annotation[encoding="application/x-tex"]');
+      if (texAnn && texAnn.textContent && texAnn.textContent.trim()) {
+        return ` ${texAnn.textContent.trim()} `;
+      }
+      return Array.from(node.childNodes).map(serializeMathNode).join('');
+    }
+
+    if (tag === 'mfrac') {
+      const kids = Array.from(node.children);
+      if (kids.length >= 2) {
+        const num = serializeMathNode(kids[0]).replace(/\s+/g, ' ').trim();
+        const den = serializeMathNode(kids[1]).replace(/\s+/g, ' ').trim();
+        return ` (${num}) / (${den}) `;
+      }
+    }
+
+    if (tag === 'mjx-frac') {
+      const numEl = node.querySelector('mjx-num');
+      const denEl = node.querySelector('mjx-den');
+      if (numEl && denEl) {
+        const num = serializeMathNode(numEl).replace(/\s+/g, ' ').trim();
+        const den = serializeMathNode(denEl).replace(/\s+/g, ' ').trim();
+        return ` (${num}) / (${den}) `;
+      }
+    }
+
+    if (tag === 'msup') {
+      const kids = Array.from(node.children);
+      if (kids.length >= 2) {
+        const base = serializeMathNode(kids[0]).trim();
+        const exp = serializeMathNode(kids[1]).trim();
+        return `(${base})^(${exp})`;
+      }
+    }
+
+    if (tag === 'msub') {
+      const kids = Array.from(node.children);
+      if (kids.length >= 2) {
+        const base = serializeMathNode(kids[0]).trim();
+        const sub = serializeMathNode(kids[1]).trim();
+        return `${base}_${sub}`;
+      }
+    }
+
+    if (tag === 'msubsup') {
+      const kids = Array.from(node.children);
+      if (kids.length >= 3) {
+        const base = serializeMathNode(kids[0]).trim();
+        const sub = serializeMathNode(kids[1]).trim();
+        const sup = serializeMathNode(kids[2]).trim();
+        return `(${base}_${sub})^(${sup})`;
+      }
+    }
+
+    if (tag === 'msqrt' || tag === 'mjx-sqrt') {
+      const inner = Array.from(node.childNodes).map(serializeMathNode).join('').replace(/\s+/g, ' ').trim();
+      return ` √(${inner}) `;
+    }
+
+    if (tag === 'mroot') {
+      const kids = Array.from(node.children);
+      if (kids.length >= 2) {
+        const rad = serializeMathNode(kids[0]).trim();
+        const idx = serializeMathNode(kids[1]).trim();
+        return ` جذر[${idx}](${rad}) `;
+      }
+    }
+
+    // 4. Tagged CSS visual fraction (2 stacked children OR [num, bar, den])
+    if (node.getAttribute('data-nova-vfrac') === '1') {
+      const nonEmptyKids = Array.from(node.children).filter((c) => serializeMathNode(c).trim().length > 0);
+      if (nonEmptyKids.length >= 2) {
+        const num = serializeMathNode(nonEmptyKids[0]).replace(/\s+/g, ' ').trim();
+        const den = serializeMathNode(nonEmptyKids[nonEmptyKids.length - 1]).replace(/\s+/g, ' ').trim();
+        return ` (${num}) / (${den}) `;
+      }
+    }
+
+    // 5. HTML <sup> / <sub> exponents & subscripts
+    if (tag === 'sup') {
+      const inner = Array.from(node.childNodes).map(serializeMathNode).join('').trim();
+      if (inner && inner.length <= 14) return `^(${inner})`;
+    }
+    if (tag === 'sub') {
+      const inner = Array.from(node.childNodes).map(serializeMathNode).join('').trim();
+      if (inner && inner.length <= 10) return `_${inner}`;
+    }
+
+    // 6. Math equation images with alt / data-latex
+    if (tag === 'img') {
+      const mathMeta = (
+        node.getAttribute('data-latex') ||
+        node.getAttribute('data-tex') ||
+        node.getAttribute('alt') ||
+        ''
+      ).trim();
+      if (mathMeta) return ` ${mathMeta} `;
+      return '';
+    }
+
+    if (tag === 'br') return '\n';
+
+    const innerText = Array.from(node.childNodes).map(serializeMathNode).join('');
+    const blockTags = new Set(['p', 'div', 'li', 'tr', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+    return blockTags.has(tag) ? `\n${innerText}\n` : innerText;
+  }
+
+  function extractMathAwareSelection(sel) {
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return '';
+    const plainText = sel.toString().trim();
+    if (plainText.length <= 2) return plainText;
+
+    try {
+      const range = sel.getRangeAt(0);
+      const ancestor = range.commonAncestorContainer.nodeType === 1
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+
+      if (!ancestor) return plainText;
+
+      // Temporarily mark any live CSS visual fractions intersecting the selection
+      const tagged = tagLiveVisualFractions(ancestor, sel);
+      let fragment;
+      try {
+        fragment = range.cloneContents();
+      } finally {
+        for (const el of tagged) el.removeAttribute('data-nova-vfrac');
+      }
+
+      const hasMathMarkup =
+        tagged.length > 0 ||
+        Boolean(
+          fragment.querySelector(
+            'math, mfrac, msup, msub, msqrt, mroot, .katex, mjx-container, mjx-frac, mjx-sqrt, sup, sub, img[data-latex], img[data-tex], img[alt]'
+          )
+        );
+
+      // If no math structures exist in the selection, keep standard browser selection verbatim
+      if (!hasMathMarkup) return plainText;
+
+      const wrap = document.createElement('div');
+      wrap.appendChild(fragment);
+      const formatted = serializeMathNode(wrap)
+        .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/ *\n */g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
+      return formatted.length > 2 ? formatted : plainText;
+    } catch (_) {
+      return plainText;
+    }
+  }
+
+  function extractPageContent() {
+    const obstacles = detectSecurityObstacles();
+    const metaDescEl = document.querySelector('meta[name="description"]');
+    const metaDescription = metaDescEl ? (metaDescEl.getAttribute('content') || '').trim() : '';
+
+    // Prefer semantic main/article container when substantial, fallback to body
+    const rootCandidate =
+      document.querySelector('main, article, [role="main"]') || document.body;
+
+    let rawText = '';
+    if (rootCandidate) {
+      const tagged = tagLiveVisualFractions(rootCandidate, null);
+      let clone;
+      try {
+        clone = rootCandidate.cloneNode(true);
+      } finally {
+        for (const el of tagged) el.removeAttribute('data-nova-vfrac');
+      }
+
+      const junkSelectors =
+        'script, style, noscript, svg, template, iframe, canvas, audio, video, nova-ui-host, [aria-hidden="true"]';
+      const hasMath =
+        tagged.length > 0 ||
+        Boolean(clone.querySelector('math, mfrac, .katex, mjx-container, mjx-frac'));
+
+      if (hasMath) {
+        clone
+          .querySelectorAll('script, style, noscript, template, iframe, canvas, audio, video, nova-ui-host')
+          .forEach((n) => n.remove());
+        rawText = serializeMathNode(clone).trim();
+      } else {
+        clone.querySelectorAll(junkSelectors).forEach((n) => n.remove());
+        rawText = (clone.innerText || clone.textContent || '').trim();
+      }
+    }
+
+    // Fallback to body if main/article was almost empty
+    if (rawText.length < 180 && document.body && rootCandidate !== document.body) {
+      const bodyClone = document.body.cloneNode(true);
+      bodyClone
+        .querySelectorAll('script, style, noscript, svg, template, iframe, canvas, nova-ui-host')
+        .forEach((n) => n.remove());
+      rawText = (bodyClone.innerText || bodyClone.textContent || '').trim();
+    }
+
+    // Clean whitespace and cap cleanly to protect token budget (~1,800-2,500 tokens max)
+    const cleaned = rawText
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      .slice(0, 6000);
+
+    return {
+      ok: true,
+      title: document.title || '',
+      url: location.href,
+      metaDescription,
+      text: cleaned,
+      hasCaptcha: obstacles.hasCaptcha,
+      crossOriginIframes: obstacles.crossOriginIframes
+    };
+  }
+
+  // =========================================================================
+  // 2. Interactive Element Scanner
+  // =========================================================================
+
+  function isElementVisible(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.closest('nova-ui-host')) return false;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+
+    const style = window.getComputedStyle(el);
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      parseFloat(style.opacity) === 0
+    ) {
+      return false;
+    }
+
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return false;
+    return true;
+  }
+
+  function resolveElementLabel(el) {
+    // 1. aria-labelledby
+    const labelledBy = el.getAttribute('aria-labelledby');
+    if (labelledBy) {
+      const texts = labelledBy
+        .split(/\s+/)
+        .map((id) => {
+          const ref = document.getElementById(id);
+          return ref ? (ref.innerText || ref.textContent || '').trim() : '';
+        })
+        .filter(Boolean);
+      if (texts.length) return texts.join(' ').slice(0, 120);
+    }
+
+    // 2. aria-label
+    const ariaLabel = (el.getAttribute('aria-label') || '').trim();
+    if (ariaLabel) return ariaLabel.slice(0, 120);
+
+    // 3. Explicit <label for="...">
+    if (el.id) {
+      try {
+        const labelEl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        if (labelEl) {
+          const txt = (labelEl.innerText || labelEl.textContent || '').trim();
+          if (txt) return txt.slice(0, 120);
+        }
+      } catch (_) {}
+    }
+
+    // 4. Ancestor <label>
+    const wrappingLabel = el.closest('label');
+    if (wrappingLabel) {
+      const clone = wrappingLabel.cloneNode(true);
+      clone.querySelectorAll('input, select, textarea').forEach((n) => n.remove());
+      const txt = (clone.innerText || clone.textContent || '').trim();
+      if (txt) return txt.slice(0, 120);
+    }
+
+    // 5. placeholder or title
+    const placeholder = (el.getAttribute('placeholder') || '').trim();
+    if (placeholder) return placeholder.slice(0, 120);
+
+    const title = (el.getAttribute('title') || '').trim();
+    if (title) return title.slice(0, 120);
+
+    // 6. Nearby preceding label/text inside same container
+    const prev = el.previousElementSibling;
+    if (prev && ['LABEL', 'SPAN', 'DIV', 'P'].includes(prev.tagName)) {
+      const txt = (prev.innerText || prev.textContent || '').trim();
+      if (txt && txt.length <= 80) return txt;
+    }
+
+    return '';
+  }
+
+  function scanInteractiveElements() {
+    // Clear old temporary markers
+    document.querySelectorAll('[data-agent-id]').forEach((el) => {
+      el.removeAttribute('data-agent-id');
+    });
+
+    const selector = [
+      'input:not([type="hidden"])',
+      'textarea',
+      'select',
+      'button',
+      'a[href]',
+      '[role="button"]',
+      '[role="link"]',
+      '[role="combobox"]',
+      '[role="checkbox"]',
+      '[role="radio"]',
+      '[role="switch"]',
+      '[role="textbox"]',
+      '[contenteditable="true"]'
+    ].join(', ');
+
+    const candidates = Array.from(document.querySelectorAll(selector)).filter(isElementVisible);
+
+    // Sort: prioritize form controls & items in viewport while keeping natural order within priority tiers
+    const vh = window.innerHeight || 800;
+    const scored = candidates.map((el, idx) => {
+      const rect = el.getBoundingClientRect();
+      const inViewport = rect.bottom >= 0 && rect.top <= vh;
+      const isFormControl = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(el.tagName) ||
+        el.getAttribute('contenteditable') === 'true';
+      let score = 0;
+      if (isFormControl) score += 2;
+      if (inViewport) score += 1;
+      return { el, idx, score };
+    });
+
+    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
+
+    const maxElements = 80;
+    const selected = scored.slice(0, maxElements).sort((a, b) => a.idx - b.idx);
+
+    let hasPasswordField = false;
+    const elements = [];
+
+    selected.forEach((item, index) => {
+      const el = item.el;
+      const id = String(index + 1);
+      el.setAttribute('data-agent-id', id);
+
+      const tag = el.tagName.toLowerCase();
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      const role = (el.getAttribute('role') || '').toLowerCase();
+      const isPassword = tag === 'input' && type === 'password';
+      const isProtected = isPassword || el.getAttribute('data-nova-protected') === 'true';
+      if (isPassword) hasPasswordField = true;
+
+      const label = resolveElementLabel(el);
+      const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+
+      let value = '';
+      if (isProtected) {
+        const hasVal = Boolean((el.value || el.textContent || '').length);
+        value = hasVal ? '[PROTECTED]' : '';
+      } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+        value = String(el.value || '').slice(0, 140);
+      } else if (el.getAttribute('contenteditable') === 'true') {
+        value = (el.innerText || '').trim().slice(0, 140);
+      }
+
+      const entry = {
+        id,
+        tag,
+        type: type || (role ? role : ''),
+        label,
+        text: tag === 'select' ? '' : text,
+        value
+      };
+
+      if (el.name) entry.name = el.name;
+      if (el.required || el.getAttribute('aria-required') === 'true') entry.required = true;
+      if (type === 'checkbox' || type === 'radio' || role === 'checkbox' || role === 'radio' || role === 'switch') {
+        entry.checked = typeof el.checked === 'boolean' ? el.checked : el.getAttribute('aria-checked') === 'true';
+      }
+      if (tag === 'select') {
+        entry.options = Array.from(el.options)
+          .slice(0, 12)
+          .map((opt) => (opt.text || opt.value || '').trim().slice(0, 40));
+      }
+
+      elements.push(entry);
+    });
+
+    const obstacles = detectSecurityObstacles();
+
+    return {
+      ok: true,
+      url: location.href,
+      totalScanned: candidates.length,
+      hasPasswordField,
+      hasCaptcha: obstacles.hasCaptcha,
+      crossOriginIframes: obstacles.crossOriginIframes,
+      elements
+    };
+  }
+
+  function findAgentElement(id) {
+    if (!id) return null;
+    try {
+      return document.querySelector(`[data-agent-id="${CSS.escape(String(id))}"]`);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // =========================================================================
+  // 3. Framework-Compatible Actions (React / Vue / Angular)
+  // =========================================================================
+
+  function setNativeValueAndDispatch(el, value) {
+    const strVal = String(value);
+    const tag = el.tagName.toLowerCase();
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    el.focus();
+
+    if (el.getAttribute('contenteditable') === 'true') {
+      el.textContent = strVal;
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, data: strVal, inputType: 'insertText' }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.dispatchEvent(new Event('blur', { bubbles: true }));
+      return;
+    }
+
+    const prevValue = el.value;
+    let descriptor = null;
+    if (tag === 'input') {
+      descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+    } else if (tag === 'textarea') {
+      descriptor = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value');
+    }
+
+    if (descriptor && typeof descriptor.set === 'function') {
+      descriptor.set.call(el, strVal);
+    } else {
+      el.value = strVal;
+    }
+
+    // Reset React internal value tracker so React detects programmatic change
+    if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+      el._valueTracker.setValue(prevValue);
+    }
+
+    el.dispatchEvent(new Event('focus', { bubbles: true }));
+    try {
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, data: strVal, inputType: 'insertText' }));
+    } catch (_) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
+  }
+
+  function handleFillInput({ id, value, visualHighlight }) {
+    const el = findAgentElement(id);
+    if (!el) {
+      return { ok: false, error: `تعذّر العثور على الحقل #${id}. أعد مسح الصفحة.` };
+    }
+    // Block normal AI fill_input on password fields to enforce Zero-Knowledge Local Fill
+    if (el.tagName === 'INPUT' && (el.type || '').toLowerCase() === 'password') {
+      return {
+        ok: false,
+        error: 'هذا حقل كلمة مرور. استخدم request_secure_input ليُدخله المستخدم محلياً بأمان.'
+      };
+    }
+
+    setNativeValueAndDispatch(el, value);
+    const label = resolveElementLabel(el) || el.name || `#${id}`;
+    if (visualHighlight) {
+      showVisualHighlight(el, `تم التعبئة • ${label.slice(0, 26)}`, 'cobalt');
+    }
+    return { ok: true, id, label };
+  }
+
+  function handleFillFormBatch({ fields, visualHighlight }) {
+    if (!Array.isArray(fields) || fields.length === 0) {
+      return { ok: false, error: 'قائمة الحقول فارغة.' };
+    }
+    const filled = [];
+    const failed = [];
+    for (const item of fields.slice(0, 25)) {
+      const res = handleFillInput({
+        id: String(item.id || ''),
+        value: item.value !== undefined && item.value !== null ? String(item.value) : '',
+        visualHighlight
+      });
+      if (res.ok) {
+        filled.push(res.label || `#${item.id}`);
+      } else {
+        failed.push({ id: item.id, error: res.error });
+      }
+    }
+    return {
+      ok: filled.length > 0,
+      filledCount: filled.length,
+      filled,
+      failed: failed.length ? failed : undefined
+    };
+  }
+
+  function handleFillSecureFields({ fields, visualHighlight }) {
+    if (!Array.isArray(fields) || fields.length === 0) {
+      return { ok: false, error: 'لا توجد حقول لتعبئتها.' };
+    }
+
+    const filledLabels = [];
+    const errors = [];
+
+    for (const item of fields) {
+      const el = findAgentElement(item.agent_id);
+      if (!el) {
+        errors.push(`الحقل #${item.agent_id} غير موجود في الصفحة حالياً.`);
+        continue;
+      }
+
+      setNativeValueAndDispatch(el, item.value || '');
+      // Mark protected so subsequent scan_interactive_elements NEVER reads back its value
+      el.setAttribute('data-nova-protected', 'true');
+      const label = item.label || resolveElementLabel(el) || `#${item.agent_id}`;
+      filledLabels.push(label);
+
+      if (visualHighlight !== false) {
+        showVisualHighlight(el, `تعبئة محلية آمنة • ${label.slice(0, 22)}`, 'emerald');
+      }
+    }
+
+    return {
+      ok: filledLabels.length > 0,
+      filledLabels,
+      errors
+    };
+  }
+
+  function handleSelectOption({ id, valueOrText, visualHighlight }) {
+    const el = findAgentElement(id);
+    if (!el || el.tagName !== 'SELECT') {
+      return { ok: false, error: `العنصر #${id} ليس قائمة منسدلة <select>.` };
+    }
+
+    const target = String(valueOrText || '').trim().toLowerCase();
+    const options = Array.from(el.options);
+    let matched =
+      options.find((o) => o.value.trim().toLowerCase() === target) ||
+      options.find((o) => (o.text || '').trim().toLowerCase() === target) ||
+      options.find((o) => (o.text || '').trim().toLowerCase().includes(target)) ||
+      options.find((o) => o.value.trim().toLowerCase().includes(target));
+
+    if (!matched) {
+      return {
+        ok: false,
+        error: `لم يتم العثور على الخيار "${valueOrText}" داخل القائمة.`,
+        availableOptions: options.slice(0, 15).map((o) => (o.text || o.value).trim())
+      };
+    }
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    el.focus();
+
+    const prevValue = el.value;
+    const desc = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value');
+    if (desc && typeof desc.set === 'function') {
+      desc.set.call(el, matched.value);
+    } else {
+      el.value = matched.value;
+    }
+    if (el._valueTracker && typeof el._valueTracker.setValue === 'function') {
+      el._valueTracker.setValue(prevValue);
+    }
+
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
+
+    const selectedText = (matched.text || matched.value).trim();
+    if (visualHighlight) {
+      showVisualHighlight(el, `تم الاختيار • ${selectedText.slice(0, 24)}`, 'cobalt');
+    }
+    return { ok: true, id, selectedValue: matched.value, selectedText };
+  }
+
+  function handleToggleCheckbox({ id, checked, visualHighlight }) {
+    const el = findAgentElement(id);
+    if (!el) {
+      return { ok: false, error: `العنصر #${id} غير موجود في الصفحة.` };
+    }
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    el.focus();
+
+    const desired = Boolean(checked);
+    const label = resolveElementLabel(el) || `#${id}`;
+
+    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+      if (el.checked !== desired) {
+        // Prefer native click so React/Vue handlers trigger naturally, verify afterwards
+        el.click();
+        if (el.checked !== desired) {
+          const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'checked');
+          if (desc && typeof desc.set === 'function') {
+            desc.set.call(el, desired);
+          } else {
+            el.checked = desired;
+          }
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    } else {
+      const currentAria = el.getAttribute('aria-checked') === 'true';
+      if (currentAria !== desired) {
+        el.click();
+      }
+    }
+
+    if (visualHighlight) {
+      showVisualHighlight(el, `${desired ? 'تم التفعيل' : 'تم الإلغاء'} • ${label.slice(0, 22)}`, 'cobalt');
+    }
+    return { ok: true, id, label, checked: desired };
+  }
+
+  function handleInspectForSafety({ id }) {
+    const el = findAgentElement(id);
+    if (!el) return { found: false };
+
+    const tag = el.tagName.toLowerCase();
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const label = resolveElementLabel(el);
+    const ariaLabel = (el.getAttribute('aria-label') || '').trim();
+    const title = (el.getAttribute('title') || '').trim();
+    const idAttr = (el.id || '').trim();
+    const nameAttr = (el.getAttribute('name') || '').trim();
+    const href = (el.getAttribute('href') || '').trim();
+
+    const isImplicitSubmitButton =
+      tag === 'button' && (!type || type === 'submit') && Boolean(el.closest('form'));
+    const isSubmit = type === 'submit' || isImplicitSubmitButton;
+
+    const displayName = text || label || ariaLabel || title || nameAttr || `#${id}`;
+
+    return {
+      found: true,
+      id,
+      tag,
+      type,
+      text,
+      label,
+      ariaLabel,
+      title,
+      idAttr,
+      nameAttr,
+      href,
+      isSubmit,
+      displayName
+    };
+  }
+
+  function handleClickElement({ id, visualHighlight }) {
+    const el = findAgentElement(id);
+    if (!el) {
+      return { ok: false, error: `العنصر #${id} غير موجود في الصفحة.` };
+    }
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    const label = (el.innerText || el.textContent || resolveElementLabel(el) || `#${id}`)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 26);
+
+    if (visualHighlight) {
+      showVisualHighlight(el, `تم النقر • ${label}`, 'cobalt');
+    }
+
+    try {
+      el.focus();
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      el.click();
+    } catch (_) {
+      el.click();
+    }
+
+    return { ok: true, id, clickedLabel: label };
+  }
+
+  function handleScrollPage({ direction, amount, elementId }) {
+    if (direction === 'element' && elementId) {
+      const el = findAgentElement(elementId);
+      if (!el) return { ok: false, error: `العنصر #${elementId} غير موجود للتمرير إليه.` };
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return { ok: true, scrolledTo: `element #${elementId}` };
+    }
+
+    const px = Number(amount) || 600;
+    if (direction === 'top') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (direction === 'bottom') {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+    } else if (direction === 'up') {
+      window.scrollBy({ top: -px, behavior: 'smooth' });
+    } else {
+      window.scrollBy({ top: px, behavior: 'smooth' });
+    }
+
+    return {
+      ok: true,
+      direction,
+      scrollY: Math.round(window.scrollY),
+      pageHeight: document.documentElement.scrollHeight
+    };
+  }
+
+  // =========================================================================
+  // 4. Isolated Shadow DOM Host (Visual Highlights + Floating Quick Ask)
+  // =========================================================================
+
+  let shadowRoot = null;
+  let highlightLayer = null;
+  let safetyOverlayState = null; // { el, box, onUpdate }
+  let quickBadgeEl = null;
+  let quickModalBackdrop = null;
+
+  let quickAskEnabled = true;
+  let currentSelectedText = '';
+  let quickAskHistory = [];
+  let quickAskBusy = false;
+
+  // Load Quick Ask preference
+  try {
+    chrome.storage.local.get(['nova_settings'], (res) => {
+      if (res && res.nova_settings && typeof res.nova_settings.quickAskEnabled === 'boolean') {
+        quickAskEnabled = res.nova_settings.quickAskEnabled;
+      }
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.nova_settings && changes.nova_settings.newValue) {
+        const val = changes.nova_settings.newValue.quickAskEnabled;
+        if (typeof val === 'boolean') {
+          quickAskEnabled = val;
+          if (!quickAskEnabled) hideFloatingBadge();
+        }
+      }
+    });
+  } catch (_) {}
+
+  const SHADOW_STYLES = `
+    :host {
+      all: initial;
+      font-family: "IBM Plex Sans Arabic", "Tajawal", "SF Pro Arabic", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+
+    /* ---- Live Visual Highlight Overlay ---- */
+    .nova-hl-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2147483645;
+    }
+
+    .nova-hl-box {
+      position: fixed;
+      border-radius: 10px;
+      pointer-events: none;
+      transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      animation: novaHlPop 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .nova-hl-box.cobalt {
+      border: 2px solid #2563EB;
+      background: rgba(37, 99, 235, 0.08);
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14), 0 8px 20px rgba(37, 99, 235, 0.12);
+    }
+
+    .nova-hl-box.emerald {
+      border: 2px solid #10B981;
+      background: rgba(16, 185, 129, 0.09);
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16), 0 8px 20px rgba(16, 185, 129, 0.12);
+    }
+
+    .nova-hl-box.safety {
+      border: 2.5px solid #EA580C;
+      background: rgba(234, 88, 12, 0.11);
+      box-shadow: 0 0 0 5px rgba(234, 88, 12, 0.22), 0 10px 26px rgba(225, 29, 72, 0.2);
+      animation: novaSafetyPulse 1.4s ease-in-out infinite;
+    }
+
+    .nova-hl-badge {
+      position: absolute;
+      top: -28px;
+      right: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      direction: rtl;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14);
+      letter-spacing: 0;
+    }
+
+    .nova-hl-box.cobalt .nova-hl-badge {
+      background: #FFFFFF;
+      color: #1D4ED8;
+      border: 1px solid rgba(37, 99, 235, 0.22);
+    }
+
+    .nova-hl-box.emerald .nova-hl-badge {
+      background: #FFFFFF;
+      color: #047857;
+      border: 1px solid rgba(16, 185, 129, 0.28);
+    }
+
+    .nova-hl-box.safety .nova-hl-badge {
+      background: linear-gradient(135deg, #EA580C, #E11D48);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+
+    .nova-hl-box.fade-out {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+
+    @keyframes novaHlPop {
+      0% { opacity: 0; transform: scale(0.96); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes novaSafetyPulse {
+      0%, 100% { box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.24), 0 8px 22px rgba(225, 29, 72, 0.18); }
+      50% { box-shadow: 0 0 0 9px rgba(234, 88, 12, 0.12), 0 10px 28px rgba(225, 29, 72, 0.28); }
+    }
+
+    /* ---- Floating Quick Ask Badge ---- */
+    .nova-fab {
+      position: fixed;
+      z-index: 2147483646;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(37, 99, 235, 0.18);
+      background: #FFFFFF;
+      color: #2563EB;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(37, 99, 235, 0.14);
+      padding: 0;
+      outline: none;
+      animation: novaFabIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 180ms ease,
+                  background-color 180ms ease,
+                  color 180ms ease;
+    }
+
+    .nova-fab:hover {
+      transform: translateY(-2px) scale(1.07);
+      background: #2563EB;
+      color: #FFFFFF;
+      box-shadow: 0 12px 28px rgba(37, 99, 235, 0.32);
+    }
+
+    .nova-fab:active {
+      transform: scale(0.95);
+    }
+
+    @keyframes novaFabIn {
+      0% { opacity: 0; transform: scale(0.55) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    /* ---- Spotlight Quick Ask Modal (Pure White Theme) ---- */
+    .qa-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      direction: rtl;
+      animation: qaFadeIn 190ms ease-out forwards;
+    }
+
+    .qa-backdrop.closing {
+      animation: qaFadeOut 160ms ease-in forwards;
+    }
+
+    .qa-modal {
+      width: 100%;
+      max-width: 540px;
+      max-height: 82vh;
+      background: #FFFFFF;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: 22px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(15, 23, 42, 0.06);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      color: #0F172A;
+      animation: qaModalIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .qa-backdrop.closing .qa-modal {
+      animation: qaModalOut 160ms ease-in forwards;
+    }
+
+    @keyframes qaFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes qaFadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    @keyframes qaModalIn {
+      from { opacity: 0; transform: translateY(16px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes qaModalOut {
+      from { opacity: 1; transform: translateY(0) scale(1); }
+      to { opacity: 0; transform: translateY(10px) scale(0.97); }
+    }
+
+    .qa-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid #F1F5F9;
+      background: linear-gradient(180deg, #FFFFFF 0%, #FAFCFF 100%);
+    }
+
+    .qa-brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .qa-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+    }
+
+    .qa-title {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    .qa-subtitle {
+      font-size: 11px;
+      color: #64748B;
+      font-weight: 500;
+    }
+
+    .qa-close {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: #F8FAFC;
+      color: #64748B;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 150ms ease, color 150ms ease, transform 150ms ease;
+    }
+
+    .qa-close:hover {
+      background: #F1F5F9;
+      color: #0F172A;
+      transform: scale(1.05);
+    }
+
+    .qa-body {
+      padding: 14px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: #CBD5E1 transparent;
+    }
+
+    .qa-quote-card {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-right: 3px solid #2563EB;
+      border-radius: 12px;
+      padding: 10px 12px;
+      position: relative;
+    }
+
+    .qa-quote-text {
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #334155;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .qa-quote-text.expanded {
+      display: block;
+      -webkit-line-clamp: unset;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .qa-expand-btn {
+      margin-top: 5px;
+      background: none;
+      border: none;
+      color: #2563EB;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .qa-expand-btn:hover {
+      text-decoration: underline;
+    }
+
+    .qa-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .qa-chip {
+      border: 1px solid #E2E8F0;
+      background: #FFFFFF;
+      color: #1E293B;
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .qa-chip:hover:not(:disabled) {
+      border-color: #93C5FD;
+      background: #EFF6FF;
+      color: #1D4ED8;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.12);
+    }
+
+    .qa-chip:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .qa-chip:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .qa-thread {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .qa-answer-box {
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 13px 14px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      animation: qaMsgIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .qa-user-bubble {
+      align-self: flex-start;
+      background: #EFF6FF;
+      color: #1E3A8A;
+      border: 1px solid #DBEAFE;
+      border-radius: 13px 13px 4px 13px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      max-width: 90%;
+      animation: qaMsgIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes qaMsgIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .qa-answer-content {
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: #0F172A;
+    }
+
+    .qa-paragraph { margin: 0 0 8px 0; }
+    .qa-paragraph:last-child { margin-bottom: 0; }
+    .qa-heading { font-weight: 700; font-size: 14px; margin: 6px 0 4px 0; color: #0F172A; }
+    .qa-list { margin: 4px 0 8px 0; padding-right: 20px; padding-left: 0; }
+    .qa-list li { margin-bottom: 4px; }
+    .qa-inline-code {
+      background: #F1F5F9;
+      color: #1D4ED8;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      direction: ltr;
+      display: inline-block;
+    }
+    .qa-code-block {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.5;
+      direction: ltr;
+      text-align: left;
+      margin: 6px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .qa-answer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #F1F5F9;
+    }
+
+    .qa-copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      color: #475569;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+
+    .qa-copy-btn:hover {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+      color: #1D4ED8;
+    }
+
+    .qa-copy-btn.copied {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #047857;
+    }
+
+    .qa-error {
+      background: #FFF1F2;
+      border: 1px solid #FECDD3;
+      color: #BE123C;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+    }
+
+    .qa-loader {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      width: fit-content;
+      color: #475569;
+      font-size: 12.5px;
+    }
+
+    .qa-dots {
+      display: inline-flex;
+      gap: 4px;
+    }
+
+    .qa-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #2563EB;
+      animation: qaDotBounce 1.1s infinite ease-in-out;
+    }
+
+    .qa-dots span:nth-child(2) { animation-delay: 0.16s; }
+    .qa-dots span:nth-child(3) { animation-delay: 0.32s; }
+
+    @keyframes qaDotBounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    .qa-footer {
+      padding: 12px 16px;
+      border-top: 1px solid #F1F5F9;
+      background: #FFFFFF;
+    }
+
+    .qa-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #F8FAFC;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 14px;
+      padding: 6px 8px 6px 6px;
+      transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+    }
+
+    .qa-input-wrap:focus-within {
+      background: #FFFFFF;
+      border-color: #2563EB;
+      box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.12);
+    }
+
+    .qa-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-size: 13.5px;
+      color: #0F172A;
+      outline: none;
+      padding: 4px 6px;
+      min-width: 0;
+    }
+
+    .qa-input::placeholder {
+      color: #94A3B8;
+    }
+
+    .qa-send-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+      flex-shrink: 0;
+    }
+
+    .qa-send-btn:hover:not(:disabled) {
+      transform: scale(1.05);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    }
+
+    .qa-send-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  `;
+
+  function ensureShadowHost() {
+    if (shadowRoot) return shadowRoot;
+    const host = document.createElement('nova-ui-host');
+    host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
+    (document.documentElement || document.body).appendChild(host);
+
+    shadowRoot = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = SHADOW_STYLES;
+    shadowRoot.appendChild(style);
+
+    highlightLayer = document.createElement('div');
+    highlightLayer.className = 'nova-hl-layer';
+    shadowRoot.appendChild(highlightLayer);
+
+    return shadowRoot;
+  }
+
+  function positionOverlayToElement(box, el) {
+    const rect = el.getBoundingClientRect();
+    const pad = 4;
+    box.style.left = `${Math.max(2, rect.left - pad)}px`;
+    box.style.top = `${Math.max(2, rect.top - pad)}px`;
+    box.style.width = `${Math.max(12, rect.width + pad * 2)}px`;
+    box.style.height = `${Math.max(12, rect.height + pad * 2)}px`;
+  }
+
+  function showVisualHighlight(el, badgeText, variant = 'cobalt') {
+    if (!el) return;
+    ensureShadowHost();
+
+    const box = document.createElement('div');
+    box.className = `nova-hl-box ${variant}`;
+    positionOverlayToElement(box, el);
+
+    const badge = document.createElement('div');
+    badge.className = 'nova-hl-badge';
+    badge.textContent = badgeText;
+    box.appendChild(badge);
+
+    highlightLayer.appendChild(box);
+
+    const updatePos = () => {
+      if (document.contains(el)) positionOverlayToElement(box, el);
+    };
+    window.addEventListener('scroll', updatePos, true);
+    window.addEventListener('resize', updatePos);
+
+    setTimeout(() => {
+      box.classList.add('fade-out');
+      setTimeout(() => {
+        window.removeEventListener('scroll', updatePos, true);
+        window.removeEventListener('resize', updatePos);
+        box.remove();
+      }, 300);
+    }, 2400);
+  }
+
+  function setSafetyTargetHighlight(id, active) {
+    if (safetyOverlayState) {
+      window.removeEventListener('scroll', safetyOverlayState.onUpdate, true);
+      window.removeEventListener('resize', safetyOverlayState.onUpdate);
+      safetyOverlayState.box.remove();
+      safetyOverlayState = null;
+    }
+
+    if (!active) return { ok: true };
+
+    const el = findAgentElement(id);
+    if (!el) return { ok: false };
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+    ensureShadowHost();
+
+    const box = document.createElement('div');
+    box.className = 'nova-hl-box safety';
+
+    const badge = document.createElement('div');
+    badge.className = 'nova-hl-badge';
+    badge.textContent = '⚠️ بانتظار موافقتك في Nova';
+    box.appendChild(badge);
+
+    positionOverlayToElement(box, el);
+    highlightLayer.appendChild(box);
+
+    const onUpdate = () => {
+      if (document.contains(el)) positionOverlayToElement(box, el);
+    };
+    window.addEventListener('scroll', onUpdate, true);
+    window.addEventListener('resize', onUpdate);
+    // Re-sync after smooth scroll finishes
+    setTimeout(onUpdate, 380);
+
+    safetyOverlayState = { el, box, onUpdate };
+    return { ok: true };
+  }
+
+  // =========================================================================
+  // 5. Floating Badge & Spotlight Quick Ask Modal
+  // =========================================================================
+
+  function hideFloatingBadge() {
+    if (quickBadgeEl) {
+      quickBadgeEl.remove();
+      quickBadgeEl = null;
+    }
+  }
+
+  function showFloatingBadge(rect, selectedText) {
+    ensureShadowHost();
+    hideFloatingBadge();
+
+    currentSelectedText = selectedText;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'nova-fab';
+    btn.title = 'سؤال سريع مع Nova';
+    btn.style.pointerEvents = 'auto';
+    btn.appendChild(createSparkleIcon(18));
+
+    const badgeSize = 38;
+    const left = Math.min(
+      Math.max(10, rect.right + 8),
+      window.innerWidth - badgeSize - 12
+    );
+    const top = Math.min(
+      Math.max(10, rect.top - 10),
+      window.innerHeight - badgeSize - 12
+    );
+
+    btn.style.left = `${left}px`;
+    btn.style.top = `${top}px`;
+
+    btn.addEventListener('mousedown', (e) => {
+      // Prevent clearing page text selection before click runs
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const textToAsk = currentSelectedText;
+      hideFloatingBadge();
+      openQuickAskModal(textToAsk);
+    });
+
+    shadowRoot.appendChild(btn);
+    quickBadgeEl = btn;
+  }
+
+  function closeQuickAskModal() {
+    if (!quickModalBackdrop) return;
+    if (quickAskBusy) {
+      chrome.runtime.sendMessage({ type: 'QUICK_ASK_ABORT' }).catch(() => {});
+      quickAskBusy = false;
+    }
+    const target = quickModalBackdrop;
+    quickModalBackdrop = null;
+    target.classList.add('closing');
+    setTimeout(() => target.remove(), 165);
+  }
+
+  function openQuickAskModal(selectedText) {
+    ensureShadowHost();
+    if (quickModalBackdrop) {
+      quickModalBackdrop.remove();
+      quickModalBackdrop = null;
+    }
+
+    quickAskHistory = [];
+    quickAskBusy = false;
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'qa-backdrop';
+    backdrop.style.pointerEvents = 'auto';
+
+    const modal = document.createElement('div');
+    modal.className = 'qa-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-label', 'Nova سؤال سريع');
+
+    // Header
+    const header = document.createElement('div');
+    header.className = 'qa-header';
+
+    const brand = document.createElement('div');
+    brand.className = 'qa-brand';
+
+    const logo = document.createElement('div');
+    logo.className = 'qa-logo';
+    logo.appendChild(createSparkleIcon(17));
+
+    const titleWrap = document.createElement('div');
+    const titleEl = document.createElement('div');
+    titleEl.className = 'qa-title';
+    titleEl.textContent = 'سؤال سريع';
+    const subEl = document.createElement('div');
+    subEl.className = 'qa-subtitle';
+    subEl.textContent = 'Nova • تحليل فوري للنص المحدد';
+    titleWrap.appendChild(titleEl);
+    titleWrap.appendChild(subEl);
+
+    brand.appendChild(logo);
+    brand.appendChild(titleWrap);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'qa-close';
+    closeBtn.title = 'إغلاق (Esc)';
+    closeBtn.appendChild(createCloseIcon(16));
+    closeBtn.addEventListener('click', closeQuickAskModal);
+
+    header.appendChild(brand);
+    header.appendChild(closeBtn);
+
+    // Body
+    const body = document.createElement('div');
+    body.className = 'qa-body';
+
+    // Quote preview (2 lines with expand toggle)
+    const quoteCard = document.createElement('div');
+    quoteCard.className = 'qa-quote-card';
+
+    const quoteText = document.createElement('div');
+    quoteText.className = 'qa-quote-text';
+    quoteText.textContent = selectedText;
+    quoteCard.appendChild(quoteText);
+
+    if (selectedText.length > 120 || selectedText.includes('\n')) {
+      const expandBtn = document.createElement('button');
+      expandBtn.type = 'button';
+      expandBtn.className = 'qa-expand-btn';
+      expandBtn.textContent = 'عرض النص كاملاً';
+      let expanded = false;
+      expandBtn.addEventListener('click', () => {
+        expanded = !expanded;
+        quoteText.classList.toggle('expanded', expanded);
+        expandBtn.textContent = expanded ? 'طي النص' : 'عرض النص كاملاً';
+      });
+      quoteCard.appendChild(expandBtn);
+    }
+
+    body.appendChild(quoteCard);
+
+    // Instant Action Chips
+    const actionsRow = document.createElement('div');
+    actionsRow.className = 'qa-actions';
+
+    const quickPresetButtons = [
+      { label: '🌐 ترجمة', prompt: 'ترجم هذا النص بدقة وبأسلوب طبيعي (إلى العربية إن كان أجنبياً، أو إلى الإنجليزية إن كان عربياً).' },
+      { label: '📝 تلخيص', prompt: 'لخّص هذا النص في نقاط واضحة ومختصرة.' },
+      { label: '💡 شرح مبسّط', prompt: 'اشرح هذا النص بأسلوب سهل ومبسّط جداً مع توضيح الفكرة الأساسية.' },
+      { label: '✍️ صياغة رد', prompt: 'صُغ رداً احترافياً ومهذباً ومناسباً على هذا النص.' }
+    ];
+
+    const chipEls = [];
+    for (const preset of quickPresetButtons) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'qa-chip';
+      chip.textContent = preset.label;
+      chip.addEventListener('click', () => submitQuickQuestion(preset.prompt, preset.label));
+      actionsRow.appendChild(chip);
+      chipEls.push(chip);
+    }
+    body.appendChild(actionsRow);
+
+    // Thread Area
+    const thread = document.createElement('div');
+    thread.className = 'qa-thread';
+    body.appendChild(thread);
+
+    // Footer Input
+    const footer = document.createElement('div');
+    footer.className = 'qa-footer';
+
+    const inputWrap = document.createElement('div');
+    inputWrap.className = 'qa-input-wrap';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'qa-input';
+    input.placeholder = 'اسأل أي سؤال حول النص المحدد...';
+
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'qa-send-btn';
+    sendBtn.title = 'إرسال';
+    sendBtn.appendChild(createSendIcon(15));
+
+    const setBusy = (busy) => {
+      quickAskBusy = busy;
+      input.disabled = busy;
+      sendBtn.disabled = busy;
+      chipEls.forEach((c) => {
+        c.disabled = busy;
+      });
+    };
+
+    const submitQuickQuestion = async (promptText, displayLabel = null) => {
+      const cleanPrompt = String(promptText || '').trim();
+      if (!cleanPrompt || quickAskBusy) return;
+
+      setBusy(true);
+      input.value = '';
+
+      if (quickAskHistory.length > 0 || !displayLabel) {
+        const userChip = document.createElement('div');
+        userChip.className = 'qa-user-bubble';
+        userChip.textContent = displayLabel || cleanPrompt;
+        thread.appendChild(userChip);
+      }
+
+      const loader = document.createElement('div');
+      loader.className = 'qa-loader';
+      const dots = document.createElement('div');
+      dots.className = 'qa-dots';
+      dots.appendChild(document.createElement('span'));
+      dots.appendChild(document.createElement('span'));
+      dots.appendChild(document.createElement('span'));
+      const loadText = document.createElement('span');
+      loadText.textContent = 'جاري التحليل...';
+      loader.appendChild(dots);
+      loader.appendChild(loadText);
+      thread.appendChild(loader);
+      body.scrollTop = body.scrollHeight;
+
+      try {
+        const res = await chrome.runtime.sendMessage({
+          type: 'QUICK_ASK_QUERY',
+          prompt: cleanPrompt,
+          selectedText,
+          history: quickAskHistory
+        });
+
+        loader.remove();
+
+        if (!res || res.aborted) {
+          setBusy(false);
+          return;
+        }
+
+        if (!res.ok) {
+          const errBox = document.createElement('div');
+          errBox.className = 'qa-error';
+          errBox.textContent = res.error || 'تعذّر الحصول على إجابة.';
+          thread.appendChild(errBox);
+        } else {
+          // Record history for follow-up questions
+          if (quickAskHistory.length === 0) {
+            quickAskHistory.push({
+              role: 'user',
+              text: `${cleanPrompt}\n\n<selected_text>\n${selectedText.slice(0, 6000)}\n</selected_text>`
+            });
+          } else {
+            quickAskHistory.push({ role: 'user', text: cleanPrompt });
+          }
+          quickAskHistory.push({ role: 'model', text: res.answer });
+
+          const answerBox = document.createElement('div');
+          answerBox.className = 'qa-answer-box';
+
+          const contentDiv = document.createElement('div');
+          contentDiv.className = 'qa-answer-content';
+          renderSafeMarkdown(contentDiv, res.answer);
+
+          const ansFooter = document.createElement('div');
+          ansFooter.className = 'qa-answer-footer';
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'qa-copy-btn';
+          copyBtn.appendChild(createCopyIcon(13));
+          const copySpan = document.createElement('span');
+          copySpan.textContent = 'نسخ الرد';
+          copyBtn.appendChild(copySpan);
+
+          copyBtn.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(res.answer);
+              copyBtn.classList.add('copied');
+              copyBtn.textContent = '';
+              copyBtn.appendChild(createCheckIcon(13));
+              const okSpan = document.createElement('span');
+              okSpan.textContent = 'تم النسخ';
+              copyBtn.appendChild(okSpan);
+              setTimeout(() => {
+                copyBtn.classList.remove('copied');
+                copyBtn.textContent = '';
+                copyBtn.appendChild(createCopyIcon(13));
+                const origSpan = document.createElement('span');
+                origSpan.textContent = 'نسخ الرد';
+                copyBtn.appendChild(origSpan);
+              }, 1600);
+            } catch (_) {}
+          });
+
+          ansFooter.appendChild(copyBtn);
+          answerBox.appendChild(contentDiv);
+          answerBox.appendChild(ansFooter);
+          thread.appendChild(answerBox);
+
+          input.placeholder = 'اطرح سؤال متابعة...';
+        }
+      } catch (_) {
+        loader.remove();
+        const errBox = document.createElement('div');
+        errBox.className = 'qa-error';
+        errBox.textContent = 'تعذّر الاتصال بإضافة Nova. جرّب إعادة تحميل الصفحة.';
+        thread.appendChild(errBox);
+      } finally {
+        setBusy(false);
+        body.scrollTop = body.scrollHeight;
+        if (quickModalBackdrop) input.focus();
+      }
+    };
+
+    sendBtn.addEventListener('click', () => submitQuickQuestion(input.value));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitQuickQuestion(input.value);
+      }
+    });
+
+    inputWrap.appendChild(input);
+    inputWrap.appendChild(sendBtn);
+    footer.appendChild(inputWrap);
+
+    modal.appendChild(header);
+    modal.appendChild(body);
+    modal.appendChild(footer);
+    backdrop.appendChild(modal);
+
+    // Click outside modal to close
+    backdrop.addEventListener('mousedown', (e) => {
+      if (e.target === backdrop) {
+        closeQuickAskModal();
+      }
+    });
+
+    shadowRoot.appendChild(backdrop);
+    quickModalBackdrop = backdrop;
+    setTimeout(() => input.focus(), 60);
+  }
+
+  // Global selection & keyboard listeners for Floating Quick Ask
+  let selectionTimer = null;
+
+  function notifySidePanelSelection(text) {
+    try {
+      chrome.runtime.sendMessage({
+        type: 'PAGE_SELECTION_UPDATED',
+        text: String(text || '').slice(0, 4000)
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function evaluateSelection() {
+    if (quickModalBackdrop) return;
+
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.tagName === 'INPUT' && (activeEl.type || '').toLowerCase() === 'password') {
+      hideFloatingBadge();
+      return;
+    }
+
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      hideFloatingBadge();
+      return;
+    }
+
+    const text = extractMathAwareSelection(sel);
+    if (text.length <= 2) {
+      hideFloatingBadge();
+      return;
+    }
+
+    // Always sync highlighted text to the Side Panel live
+    notifySidePanelSelection(text);
+
+    if (!quickAskEnabled) return;
+
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      hideFloatingBadge();
+      return;
+    }
+
+    showFloatingBadge(rect, text.slice(0, 6000));
+  }
+
+  document.addEventListener('mouseup', (e) => {
+    // Ignore events originating on our own shadow host
+    if (e.target && e.target.tagName === 'NOVA-UI-HOST') return;
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(evaluateSelection, 80);
+  });
+
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'Escape') {
+      if (quickModalBackdrop) {
+        closeQuickAskModal();
+      } else {
+        hideFloatingBadge();
+      }
+      return;
+    }
+    if (e.shiftKey || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      clearTimeout(selectionTimer);
+      selectionTimer = setTimeout(evaluateSelection, 120);
+    }
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.target && e.target.tagName === 'NOVA-UI-HOST') return;
+    if (quickBadgeEl) {
+      hideFloatingBadge();
+    }
+  });
+
+  window.addEventListener('scroll', () => {
+    if (quickBadgeEl) hideFloatingBadge();
+  }, { passive: true });
+
+  // =========================================================================
+  // 6. Content Script Message Listener
+  // =========================================================================
+
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || !message.type) return false;
+
+    try {
+      switch (message.type) {
+        case 'PING':
+          sendResponse({ ok: true });
+          return false;
+
+        case 'GET_CURRENT_SELECTION': {
+          const activeEl = document.activeElement;
+          if (activeEl && activeEl.tagName === 'INPUT' && (activeEl.type || '').toLowerCase() === 'password') {
+            sendResponse({ ok: true, text: '' });
+            return false;
+          }
+          const sel = window.getSelection();
+          const text = sel && !sel.isCollapsed ? extractMathAwareSelection(sel).slice(0, 4000) : '';
+          sendResponse({ ok: true, text: text.length > 2 ? text : '' });
+          return false;
+        }
+
+        case 'GET_PAGE_CONTENT':
+          sendResponse(extractPageContent());
+          return false;
+
+        case 'SCAN_INTERACTIVE_ELEMENTS':
+          sendResponse(scanInteractiveElements());
+          return false;
+
+        case 'FILL_INPUT':
+          sendResponse(handleFillInput(message));
+          return false;
+
+        case 'FILL_FORM_BATCH':
+          sendResponse(handleFillFormBatch(message));
+          return false;
+
+        case 'FILL_SECURE_FIELDS':
+          sendResponse(handleFillSecureFields(message));
+          return false;
+
+        case 'SELECT_OPTION':
+          sendResponse(handleSelectOption(message));
+          return false;
+
+        case 'TOGGLE_CHECKBOX':
+          sendResponse(handleToggleCheckbox(message));
+          return false;
+
+        case 'INSPECT_ELEMENT_FOR_SAFETY':
+          sendResponse(handleInspectForSafety(message));
+          return false;
+
+        case 'HIGHLIGHT_SAFETY_TARGET':
+          sendResponse(setSafetyTargetHighlight(message.id, message.active));
+          return false;
+
+        case 'CLICK_ELEMENT':
+          sendResponse(handleClickElement(message));
+          return false;
+
+        case 'SCROLL_PAGE':
+          sendResponse(handleScrollPage(message));
+          return false;
+
+        case 'CLEAR_HIGHLIGHTS':
+          setSafetyTargetHighlight(null, false);
+          if (highlightLayer) highlightLayer.textContent = '';
+          sendResponse({ ok: true });
+          return false;
+
+        default:
+          return false;
+      }
+    } catch (err) {
+      sendResponse({ ok: false, error: err && err.message ? err.message : 'خطأ في تنفيذ الأمر داخل الصفحة.' });
+      return false;
+    }
+  });
+}
