@@ -37,6 +37,7 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <div class="match-row">Match Mars <button type="button" id="plain-trigger">اختر...</button>
 <div class="dropdown-content" id="plain-popup" hidden><div>Earth</div><div>Mars</div></div></div>
 <section class="question-card"><div class="q-text">Match the fractions</div>
+<svg width="180" height="100" role="img" aria-label="Graph"><path d="M0 90 L60 30 L120 60 L180 80"/></svg>
 <div class="matching-row"><div class="matching-item">Half</div><div class="mq-cs"><button type="button" class="mq-cs-btn"><span class="mq-cs-value">اختر...</span></button></div></div>
 <div class="matching-row"><div class="matching-item">Three quarters</div><div class="mq-cs"><button type="button" class="mq-cs-btn"><span class="mq-cs-value">اختر...</span></button></div></div></section>
 <div draggable="true" id="source">Water</div>
@@ -146,6 +147,11 @@ server.listen(0, 'localhost', async () => {
     const plainSelect = scan.elements.find(e => e.label === 'اختر...' && e.canInspectSelect);
     const portalRows = scan.elements.filter(e => e.canInspectSelect && ['Half', 'Three quarters'].includes(e.matchPrompt));
     assert.equal(portalRows.length, 2);
+    assert.ok(portalRows[0].visualContext?.key);
+    assert.equal(portalRows[0].visualContext.key, portalRows[1].visualContext.key);
+    const matchingVisual = await send({ type: 'POSITION_VISUAL_CONTEXT', id: portalRows[0].id, figureIndex: 0 });
+    assert.equal(matchingVisual.ok, true);
+    assert.match(matchingVisual.questionText, /Match the fractions/);
     assert.ok(plainSelect, JSON.stringify(scan.elements.filter(e => e.tag === 'button')));
     assert.ok(native && custom);
     assert.match(native.matchPrompt, /Mercury/);

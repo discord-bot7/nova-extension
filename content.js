@@ -740,6 +740,25 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let lastOpenedSelectTrigger = null;
   let selectOpenBaselines = new WeakMap();
   const knownSelectTriggers = new WeakSet();
+  const visualQuestionKeys = new WeakMap();
+  let visualQuestionSerial = 0;
+  const questionCardSelector = '.question-card, .q-card, .question, fieldset, [class*="question" i]';
+  function questionFigures(scope) {
+    return Array.from(scope.querySelectorAll('img, svg, canvas, [role="img"], iframe')).filter(el => {
+      if (!isElementVisible(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width >= 80 && r.height >= 45;
+    });
+  }
+  function matchingVisualContext(el) {
+    if (!el.closest('.matching-row, .match-row, .match-item')) return null;
+    const scope = el.closest(questionCardSelector);
+    if (!scope) return null;
+    const figures = questionFigures(scope);
+    if (!figures.length) return null;
+    if (!visualQuestionKeys.has(scope)) visualQuestionKeys.set(scope, 'visual_question_' + (++visualQuestionSerial));
+    return { key: visualQuestionKeys.get(scope), figureCount: Math.min(figures.length, 2) };
+  }
   const selectPopupSelector = '[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown, .dropdown-content, .select-menu, .options, .mq-cs-list';
   let selectOptionIds = new WeakMap();
   let selectOptionSerial = 0;
@@ -805,10 +824,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   function positionVisualContext(id, figureIndex = -1) {
     const target = findAgentElement(id);
     if (!target || !isElementVisible(target)) return { ok: false, error: 'أعد مسح السؤال أولاً.' };
-    const scope = target.closest('fieldset, .q-card, .question, [class*="question" i], tr, .match-row, .matching-row') ||
+    const scope = target.closest(questionCardSelector) || target.closest('tr, .match-row, .matching-row') ||
       target.parentElement?.parentElement || target;
     const doc = target.ownerDocument;
-    const candidates = Array.from(new Set([
+    const scoped = questionFigures(scope);
+    const candidates = scoped.length ? scoped : Array.from(new Set([
       ...scope.querySelectorAll('img, svg, canvas, [role="img"], iframe'),
       ...doc.querySelectorAll('figure img, figure svg, figure canvas, img, svg, canvas, [role="img"], iframe')
     ])).filter(el => {
@@ -829,7 +849,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     positioned.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     const copy = scope.cloneNode(true);
     copy.querySelectorAll('input, textarea, select, button, script, style, [contenteditable], [hidden], [aria-hidden="true"]').forEach(n => n.remove());
-    const heading = target.closest('.question-card, .q-card, fieldset')?.querySelector('.q-text, .q-prompt, legend');
+    const heading = scope.querySelector('.q-text, .q-prompt, legend');
     const questionText = [heading ? selectOptionText(heading) : '', selectOptionText(copy)].filter(Boolean).join(' ');
     return { ok: true, figureCount: figures.length, questionText: questionText.slice(0, 1600) };
   }
@@ -1021,6 +1041,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       if (isSelectTrigger(el)) {
         const prompt = selectContext(el);
         if (prompt) entry.matchPrompt = prompt;
+        const visual = matchingVisualContext(el);
+        if (visual) entry.visualContext = visual;
       }
       if (isCustomChoice(el)) {
         entry.type = 'custom-choice';
@@ -1127,6 +1149,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       });
     }
     return { ok: true, native: trigger.tagName === 'SELECT', options, total, truncated,
+      visualContext: matchingVisualContext(trigger),
       isOpen: trigger.getAttribute('aria-expanded') === 'true' || observedOpen,
       nextOffset: start + 100 < total ? start + 100 : null,
       needsOpen: trigger.tagName !== 'SELECT' && total === 0 };

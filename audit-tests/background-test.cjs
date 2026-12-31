@@ -87,6 +87,34 @@ const { background } = require('./helpers.cjs');
   {
     const test = background();
     const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(['https://example.test']), steps: [] };
+    const send = test.chrome.tabs.sendMessage;
+    let captures = 0, requests = 0;
+    test.chrome.tabs.sendMessage = async (id, msg) => {
+      if (msg.type === 'READ_SELECT_OPTIONS') return { ok: true, native: true, needsOpen: false,
+        visualContext: { key: 'group-1', figureCount: 1 }, options: [{ text: '6 m' }] };
+      if (msg.type === 'POSITION_VISUAL_CONTEXT') return { ok: true, figureCount: 1, questionText: 'Match graph heights' };
+      return send(id, msg);
+    };
+    test.chrome.tabs.captureVisibleTab = async () => { captures++; return 'data:image/png;base64,QUJD'; };
+    test.ctx.callGeminiApi = async request => {
+      requests++;
+      assert.equal(request.contents[0].parts.filter(p => p.inlineData).length, 2);
+      return { candidates: [{ content: { parts: [{ text: 'Second bounce is 3 m' }] } }] };
+    };
+    const pending = test.ctx.executeAgentTool('c', 1, 'inspect_select_options', { id: '1' }, { apiKey: 'fake' }, state);
+    for (let i = 0; i < 100 && !state.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+    assert.ok(state.resolveGate);
+    assert.equal(captures, 0);
+    state.resolveGate(true);
+    assert.equal((await pending).questionVisual.description, 'Second bounce is 3 m');
+    const again = await test.ctx.executeAgentTool('c', 1, 'inspect_select_options', { id: '2' }, { apiKey: 'fake' }, state);
+    assert.equal(again.questionVisual.description, 'Second bounce is 3 m');
+    assert.equal(requests, 1);
+    assert.equal(captures, 2);
+  }
+  {
+    const test = background();
+    const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(['https://example.test']), steps: [] };
     let opened = false, executed = [];
     const tokens = new Map();
     test.chrome.tabs.sendMessage = async (_tab, msg) => {

@@ -870,6 +870,8 @@ function buildSystemInstruction(mode, tabInfo = null, { includeMath = false, inc
     'خيارات الرياضيات قد تُعاد بصيغة LaTeX مثل \\frac{1}{2}. انسخ نص الخيار المعاد من الأداة كما هو إلى option_text للحفاظ على الكسور والإشارات. اربط كل زر بعبارة matchPrompt وسياق السؤال.',
     'إذا لم تظهر خيارات المزاوجة بعد الفحص النصي، استدعِ inspect_select_visual بمعرف زر القائمة. يفتحها ويلتقط صورتها تلقائياً بعد الموافقة. استخدم نص الخيارات المقروءة للمزاوجة، واذكر الخطأ التقني المحدد إذا تعذر الالتقاط.',
     'إذا كانت المزاوجة تعتمد على شكل هندسي غير ظاهر، استخدم inspect_question_visual بمعرف عنصر السؤال. تقرأ الأداة سياق السؤال وصور الأشكال القريبة. استعمل نتائجها مع خيارات القائمة، وتحقق من ارتباط الشكل بالسؤال قبل الاختيار.',
+    'عند ظهور questionVisual في نتيجة inspect_select_options استخدم وصف الرسم ومعطياته لحساب مزاوجات المجموعة كلها، ثم نفّذ match_selects بالمعرفات الصحيحة. لا تطلب من المستخدم ترتيب الخيارات الذي يُفترض استنتاجه من السؤال. إذا تعذرت قراءة الرسم بيّن الخطأ المحدد.',
+    'إذا احتوى عنصر المزاوجة في المسح على visualContext فاستدعِ inspect_select_options له حتى لو ظهرت خياراته في المسح، للحصول على questionVisual قبل تحديد الإجابات.',
     'يمكن استخدام pointer_click للعناصر المكتشفة التي تحتاج أحداث مؤشر. إذا لم يتغير الاختيار بعد محاولتين، توقف عن تكرار النقر نفسه وافحص السبب أو انتقل للسؤال التالي وأبلغ عن المتبقي.',
     '4. عند طلب تعبئة نموذج، استدعِ get_user_profile للحقول العادية، واستدعِ request_secure_input فوراً لأي حقل كلمة مرور أو بيانات دخول أو حقل ناقص لتعبئته محلياً بأمان.',
     '5. أبلغ المستخدم للتدخل اليدوي عند وجود CAPTCHA أو iframe محمي، واحترم قراره عند رفض بوابة الأمان.',
@@ -1555,15 +1557,28 @@ async function executeAgentTool(convId, preferredTabId, toolName, args, settings
       const id = String(args.id || '');
       const offset = Math.max(0, Math.floor(Number(args.offset) || 0));
       const read = () => sendToContent(tabId, { type: 'READ_SELECT_OPTIONS', id, offset });
+      const finish = async result => {
+        const key = result?.visualContext?.key;
+        if (!result?.ok || result.needsOpen || offset || !key) return { ...result, notice: 'UNTRUSTED_PAGE_DATA' };
+        if (!runState.matchingVisualResults) runState.matchingVisualResults = new Map();
+        if (!runState.matchingVisualResults.has(key)) {
+          const options = (result.options || []).map(o => o.text).join(' | ').slice(0, 500);
+          const visual = await executeAgentTool(convId, tabId, 'inspect_question_visual', {
+            id, question: ('اقرأ الرسم المرتبط بمجموعة المزاوجة واستنتج إجابة كل عبارة من المعطيات. الخيارات: ' + options).slice(0, 250)
+          }, settings, runState);
+          runState.matchingVisualResults.set(key, visual);
+        }
+        return { ...result, questionVisual: runState.matchingVisualResults.get(key), notice: 'UNTRUSTED_PAGE_DATA' };
+      };
       let result = await read();
-      if (!result?.ok || !result.needsOpen || offset > 0) return { ...result, notice: 'UNTRUSTED_PAGE_DATA' };
+      if (!result?.ok || !result.needsOpen || offset > 0) return finish(result);
       if (result.isOpen) {
         for (let attempt = 0; attempt < 10 && result?.needsOpen; attempt++) {
           await delay(150, signal);
           await assertRunTarget(runState);
           result = await read();
         }
-        return { ...result, notice: 'UNTRUSTED_PAGE_DATA' };
+        return finish(result);
       }
       const prepared = await prepareToolAction(tabId, 'openSelect', id);
       try {
@@ -1577,7 +1592,7 @@ async function executeAgentTool(convId, preferredTabId, toolName, args, settings
           result = await read();
           if (!result?.ok || !result.needsOpen) break;
         }
-        return { ...result, notice: 'UNTRUSTED_PAGE_DATA' };
+        return finish(result);
       } finally {
         await discardToolAction(tabId, prepared.token);
       }
