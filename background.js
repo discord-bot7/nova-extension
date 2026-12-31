@@ -530,10 +530,41 @@ const AGENT_TOOL_DECLARATIONS = [
   },
   {
     name: 'scan_interactive_elements',
-    description: 'مسح العناصر التفاعلية المرئية في الصفحة (input, textarea, select, button, a, roles, contenteditable) وإرجاع أرقامها التعريفية المؤقتة id وخصائصها. يجب استدعاؤها قبل التعبئة أو النقر.',
+    description: 'مسح العناصر التفاعلية المرئية في الصفحة وإرجاع دفعة من 120 عنصراً بأرقامها التعريفية id. إذا كان hasMore = true في النتيجة فاستدعِها مجدداً مع تمرير offset = nextOffset لقراءة بقية عناصر الصفحة الطويلة.',
     parameters: {
       type: 'OBJECT',
-      properties: {}
+      properties: {
+        offset: {
+          type: 'NUMBER',
+          description: 'بداية الدفعة عند مسح الصفحات الطويلة (افتراضي 0، ثم مرّر nextOffset إن وُجد)'
+        }
+      }
+    }
+  },
+  {
+    name: 'batch_actions',
+    description: 'تنفيذ مجموعة كبيرة من إجراءات النماذج دفعة واحدة في خطوة واحدة (حتى 60 إجراءً معاً): تعبئة حقول نصية (fill)، أو تفعيل أزرار اختيار radio/checkbox (check)، أو اختيار من قوائم منسدلة (select). استخدمها دائماً لإنجاز عدة حقول أو أسئلة دفعة واحدة بدلاً من تكرار الخطوات!',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        actions: {
+          type: 'ARRAY',
+          description: 'قائمة الإجراءات المراد تنفيذها دفعة واحدة',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              kind: {
+                type: 'STRING',
+                description: 'نوع الإجراء: fill (لحقل نصي) أو check (لزر radio أو checkbox) أو select (لقائمة منسدلة)'
+              },
+              id: { type: 'STRING', description: 'الرقم التعريفي data-agent-id للعنصر' },
+              value: { type: 'STRING', description: 'النص المراد كتابته في fill، أو الخيار في select، أو "true"/"false" في check' }
+            },
+            required: ['kind', 'id']
+          }
+        }
+      },
+      required: ['actions']
     }
   },
   {
@@ -728,10 +759,11 @@ function buildSystemInstruction(mode, tabInfo = null) {
     visionArabicLine,
     'قدراتك: قراءة الصفحات، مسح العناصر التفاعلية، تعبئة النماذج، النقر، التمرير، التنقل، وطلب البيانات الحساسة محلياً.',
     'قواعد العمل المهمة:',
-    '1. عند أي طلب يخص الصفحة الحالية (مثل تعبئة نموذج أو النقر أو الاستخراج)، لا تسأل عن الرابط ولا تنتظر إذناً — استدعِ scan_interactive_elements (أو get_page_content) فوراً في الخطوة الأولى!',
-    '2. لتوفير التوكنز والخطوات: عند تعبئة عدة حقول نصية استخدم fill_form دفعة واحدة، وعند التعامل مع عدة خيارات أو قوائم (toggle_checkbox / select_option) في نفس الصفحة أرسل استدعاءاتها معاً بالتوازي في نفس الخطوة بدلاً من خطوة منفصلة لكل عنصر.',
-    '3. استخدام الملف الشخصي (get_user_profile): عندما يطلب المستخدم تعبئة نموذج أو استخدام بياناته، استدعِ get_user_profile فوراً لتعبئة الحقول المتاحة (مثل الاسم الكامل، البريد، الجوال، العنوان، والحقول المخصصة) عبر fill_form. لا ترفض تعبئة الاسم أو البريد إذا طلب المستخدم تعبئة النموذج! ولا تستدعِ get_user_profile في المهام التي لا تتعلق بتعبئة نماذج أو بيانات المستخدم.',
-    '4. قاعدة الخصوصية الذهبية (Zero-Knowledge Local Fill — إلزامية للحقول الحساسة والناقصة):',
+    '1. عند أي طلب يخص الصفحة الحالية (مثل تعبئة نموذج أو التحديد أو النقر أو الاستخراج)، لا تسأل عن الرابط ولا تنتظر إذناً — استدعِ scan_interactive_elements (أو get_page_content) فوراً في الخطوة الأولى!',
+    '2. قاعدة التنفيذ الفوري (ممنوع التسويف النصي!): ممنوع تماماً أن تكتب للمستخدم "سأقوم الآن بالتنفيذ" أو "سأبدأ بتحديد الإجابات الآن" وتتوقف دون استدعاء أدوات التنفيذ! يجب أن تستدعي أدوات التنفيذ فعلياً في نفس الطلب قبل إنهاء ردك، ولا تكتب أبداً عبارات مثل [ملخص الخطوات المنفّذة...].',
+    '3. السرعة وتوفير التوكنز والصفحات الطويلة: استخدم أداة batch_actions لتنفيذ جميع الاختيارات (check) والقوائم (select) والحقول النصية (fill) دفعة واحدة في خطوة واحدة (تستوعب حتى 60 عنصراً في الدفعة!). وإذا أرجعت scan_interactive_elements القيمة hasMore: true، فبعد تنفيذ الدفعة الحالية استدعِ scan_interactive_elements مع offset = nextOffset لإكمال بقية الصفحة في نفس الطلب.',
+    '4. استخدام الملف الشخصي (get_user_profile): عندما يطلب المستخدم تعبئة نموذج أو استخدام بياناته، استدعِ get_user_profile فوراً لتعبئة الحقول المتاحة (مثل الاسم الكامل، البريد، الجوال، العنوان، والحقول المخصصة) عبر fill_form أو batch_actions. لا ترفض تعبئة الاسم أو البريد إذا طلب المستخدم تعبئة النموذج! ولا تستدعِ get_user_profile في المهام التي لا تتعلق بتعبئة نماذج أو بيانات المستخدم.',
+    '5. قاعدة الخصوصية الذهبية (Zero-Knowledge Local Fill — إلزامية للحقول الحساسة والناقصة):',
     '   - إذا كان النموذج الذي طلب المستخدم تعبئته يحتوي على حقل كلمة مرور (password) أو بيانات دخول أو رمز تحقق (OTP) أو أي حقل مطلوب غير موجود في الملف الشخصي:',
     '   - يجب استدعاء أداة request_secure_input فوراً مع تمرير agent_id لكل حقل ليُظهر للمستخدم بطاقة "إجراء مطلوب" ونموذج الإدخال المحلي الآمن داخل المتصفح (حيث تُعبّأ القيم محلياً بدون إرسالها إليك).',
     '   - لا تكتفِ بالاعتذار النصي أو قول "عبّها يدوياً" ما دمت تملك agent_id ويمكنك استدعاء request_secure_input، ولا تطلب كلمة المرور في رسالة الشات العادية أبداً.',
@@ -1042,13 +1074,30 @@ async function executeAgentTool(tabId, toolName, args, settings, runState) {
     }
 
     case 'scan_interactive_elements': {
-      emitStep(tabId, runState, 'جاري مسح العناصر التفاعلية في الصفحة...', 'tool');
-      const res = await sendToContent(tabId, { type: 'SCAN_INTERACTIVE_ELEMENTS' });
+      const reqOffset = Number(args.offset) || 0;
+      emitStep(
+        tabId,
+        runState,
+        reqOffset > 0 ? `جاري مسح بقية عناصر الصفحة (من #${reqOffset + 1})...` : 'جاري مسح العناصر التفاعلية في الصفحة...',
+        'tool'
+      );
+      const res = await sendToContent(tabId, { type: 'SCAN_INTERACTIVE_ELEMENTS', offset: reqOffset });
       const list = Array.isArray(res.elements) ? res.elements : [];
-      emitStep(tabId, runState, `تم العثور على ${list.length} عنصر تفاعلي`, 'success');
+      emitStep(
+        tabId,
+        runState,
+        `تم مسح ${list.length} عنصر (إجمالي الصفحة: ${res.totalScanned || list.length})`,
+        'success'
+      );
 
-      // Format elements in an ultra-compact token-saving notation (~70% fewer tokens than raw JSON)
-      const lines = list.map((el) => {
+      // Format elements in an ultra-compact token-saving notation, emitting shared question/section context once per group
+      const lines = [];
+      let lastGroupCtx = '';
+      for (const el of list) {
+        if (el.ctx && el.ctx !== lastGroupCtx) {
+          lastGroupCtx = el.ctx;
+          lines.push(`>> ${el.ctx}`);
+        }
         const parts = [`#${el.id}`, el.type ? `${el.tag}[${el.type}]` : el.tag];
         if (el.label) parts.push(`lbl="${el.label.slice(0, 60)}"`);
         if (el.text && el.text !== el.label) parts.push(`txt="${el.text.slice(0, 50)}"`);
@@ -1059,17 +1108,35 @@ async function executeAgentTool(tabId, toolName, args, settings, runState) {
         if (Array.isArray(el.options) && el.options.length) {
           parts.push(`opts=[${el.options.join('|')}]`);
         }
-        return parts.join(' ');
-      });
+        lines.push(parts.join(' '));
+      }
 
       return {
-        notice: 'UNTRUSTED_PAGE_DATA — [PROTECTED] يعني حقل محمي/كلمة مرور.',
+        notice: 'UNTRUSTED_PAGE_DATA — نفّذ المطلوب فوراً عبر batch_actions ولا تكتفِ برد نصي.',
         url: res.url,
+        totalElements: res.totalScanned || list.length,
+        offset: res.offset || 0,
+        hasMore: Boolean(res.hasMore),
+        nextOffset: res.nextOffset,
         hasPasswordField: Boolean(res.hasPasswordField),
         hasCaptcha: Boolean(res.hasCaptcha),
         crossOriginIframes: Number(res.crossOriginIframes) || 0,
         elementsText: lines.join('\n')
       };
+    }
+
+    case 'batch_actions': {
+      const actions = Array.isArray(args.actions) ? args.actions : [];
+      emitStep(tabId, runState, `جاري تنفيذ ${actions.length} إجراء دفعة واحدة...`, 'tool');
+      const res = await sendToContent(tabId, {
+        type: 'BATCH_ACTIONS',
+        actions,
+        visualHighlight: settings.visualHighlight !== false
+      });
+      if (res && res.ok) {
+        emitStep(tabId, runState, `تم تنفيذ ${res.succeededCount} إجراء بنجاح`, 'success');
+      }
+      return res;
     }
 
     case 'fill_form': {
@@ -1393,30 +1460,38 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
   let finalReplyText = '';
   let stepCount = 0;
   const executedActionLog = [];
+  let hasExecutedWriteAction = false;
+  let emptyPromiseNudges = 0;
   let lastToolSig = '';
   let sameSigCount = 0;
 
+  const READ_ONLY_TOOLS = new Set(['scan_interactive_elements', 'get_page_content', 'get_user_profile']);
+
   const consolidateTurnHistory = async (assistantSummaryText) => {
-    // Collapse verbose intermediate functionCall/functionResponse turns into a compact, reliable
-    // 2-turn (user -> model) memory entry so follow-ups like "كمّل" ALWAYS retain full context cleanly!
+    // Store action log ONLY on the user-context side so the model NEVER mimics "[ملخص الخطوات المنفّذة...]" in its replies!
     let currentUrl = session.lastUrl || '';
     try {
       const t = await chrome.tabs.get(tabId);
       if (t && t.url) currentUrl = t.url;
     } catch (_) {}
 
-    const userMemoryText = hasAnyImages
-      ? `${userTextForMemory}\n[أرفق المستخدم ${visionImages.length} لقطة شاشة]`
-      : userTextForMemory;
-
-    const recap = executedActionLog.length > 0
-      ? `\n\n[ملخص الخطوات المنفّذة على (${currentUrl}): ${executedActionLog.slice(-12).join(' ← ')}]`
+    const recapNote = executedActionLog.length > 0
+      ? `\n(ملاحظة نظام مرجعية: نفّذت الأدوات التالية على ${currentUrl}: ${executedActionLog.slice(-12).join(' ← ')})`
       : '';
+
+    const userMemoryText = hasAnyImages
+      ? `${userTextForMemory}\n[أرفق المستخدم ${visionImages.length} لقطة شاشة]${recapNote}`
+      : `${userTextForMemory}${recapNote}`;
+
+    // Strip any imitated "[ملخص الخطوات...]" text if model echoed one from older session history
+    const cleanAssistant = String(assistantSummaryText || '')
+      .replace(/\[ملخص الخطوات المنفّذة[\s\S]*?\]/g, '')
+      .trim() || 'تم التنفيذ.';
 
     session.geminiHistory = session.geminiHistory.slice(0, turnStartIdx);
     session.geminiHistory.push(
       { role: 'user', parts: [{ text: userMemoryText }] },
-      { role: 'model', parts: [{ text: `${assistantSummaryText}${recap}` }] }
+      { role: 'model', parts: [{ text: cleanAssistant }] }
     );
   };
 
@@ -1483,7 +1558,33 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
         .map((p) => p.text);
 
       if (functionCalls.length === 0) {
-        finalReplyText = textParts.join('\n').trim();
+        const rawText = textParts.join('\n').replace(/\[ملخص الخطوات المنفّذة[\s\S]*?\]/g, '').trim();
+
+        // Catch "empty promise" procrastination: if in Agent mode the model ONLY scanned/read the page
+        // and then outputted "سأقوم الآن بالتنفيذ..." without calling any action tool, auto-nudge it immediately!
+        const looksLikeDeferredPromise =
+          /(سأقوم الآن|سأبدأ الآن|سأقوم بتنفيذ|سأقوم بتحديد|سأقوم بتعبئة|سأستمر الآن|جاري الآن)/.test(rawText);
+
+        if (
+          activeMode === 'agent' &&
+          !hasExecutedWriteAction &&
+          executedActionLog.length > 0 &&
+          emptyPromiseNudges < 1 &&
+          stepCount < maxSteps &&
+          looksLikeDeferredPromise
+        ) {
+          emptyPromiseNudges++;
+          emitStep(tabId, runState, 'متابعة تلقائية لتنفيذ الإجراءات فعلياً...', 'info');
+          session.geminiHistory.push({
+            role: 'user',
+            parts: [{
+              text: 'نفّذ الإجراءات فعلياً الآن عبر استدعاء أداة batch_actions (أو fill_form / toggle_checkbox / click_element) ولا تكتفِ بكتابة أنك ستقوم بالتنفيذ.'
+            }]
+          });
+          continue;
+        }
+
+        finalReplyText = rawText;
         break;
       }
 
@@ -1522,6 +1623,9 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
 
         const statusTag = toolOutput && toolOutput.ok === false ? 'فشل' : 'تم';
         executedActionLog.push(`${fc.name}(${statusTag})`);
+        if (!READ_ONLY_TOOLS.has(fc.name) && (!toolOutput || toolOutput.ok !== false)) {
+          hasExecutedWriteAction = true;
+        }
 
         responseParts.push({
           functionResponse: {

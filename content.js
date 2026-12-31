@@ -675,7 +675,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return '';
   }
 
-  function scanInteractiveElements() {
+  function scanInteractiveElements(offset = 0) {
     // Clear old temporary markers
     document.querySelectorAll('[data-agent-id]').forEach((el) => {
       el.removeAttribute('data-agent-id');
@@ -697,40 +697,60 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       '[contenteditable="true"]'
     ].join(', ');
 
-    const candidates = Array.from(document.querySelectorAll(selector)).filter(isElementVisible);
-
-    // Sort: prioritize form controls & items in viewport while keeping natural order within priority tiers
-    const vh = window.innerHeight || 800;
-    const scored = candidates.map((el, idx) => {
-      const rect = el.getBoundingClientRect();
-      const inViewport = rect.bottom >= 0 && rect.top <= vh;
-      const isFormControl = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(el.tagName) ||
-        el.getAttribute('contenteditable') === 'true';
-      let score = 0;
-      if (isFormControl) score += 2;
-      if (inViewport) score += 1;
-      return { el, idx, score };
-    });
-
-    scored.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx));
-
-    const maxElements = 80;
-    const selected = scored.slice(0, maxElements).sort((a, b) => a.idx - b.idx);
+    // Keep natural DOM order and tag up to 600 visible interactive elements so long forms are 100% addressable
+    const candidates = Array.from(document.querySelectorAll(selector))
+      .filter(isElementVisible)
+      .slice(0, 600);
 
     let hasPasswordField = false;
-    const elements = [];
+    candidates.forEach((el, idx) => {
+      el.setAttribute('data-agent-id', String(idx + 1));
+      if (el.tagName === 'INPUT' && (el.getAttribute('type') || '').toLowerCase() === 'password') {
+        hasPasswordField = true;
+      }
+    });
 
-    selected.forEach((item, index) => {
-      const el = item.el;
-      const id = String(index + 1);
-      el.setAttribute('data-agent-id', id);
+    const pageSize = 120;
+    const start = Math.max(0, Math.min(Number(offset) || 0, candidates.length));
+    const windowSlice = candidates.slice(start, start + pageSize);
+    const elements = [];
+    const groupCtxCache = new WeakMap();
+
+    const extractGroupContext = (el) => {
+      const container = el.closest('fieldset, [role="radiogroup"], [role="group"], .q-card, [class*="question" i]');
+      if (!container) return '';
+      if (groupCtxCache.has(container)) return groupCtxCache.get(container);
+
+      const promptNode =
+        container.querySelector('legend, .q-prompt, [class*="prompt" i], [class*="title" i], h3, h4, p') ||
+        container;
+
+      const tagged = tagLiveVisualFractions(promptNode, null);
+      let txt = '';
+      try {
+        const clone = promptNode.cloneNode(true);
+        clone.querySelectorAll('input, select, textarea, button, .options-grid, .feedback-box').forEach((n) => n.remove());
+        txt = serializeMathNode(clone)
+          .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 180);
+      } finally {
+        for (const t of tagged) t.removeAttribute('data-nova-vfrac');
+      }
+
+      groupCtxCache.set(container, txt);
+      return txt;
+    };
+
+    windowSlice.forEach((el, winIdx) => {
+      const id = String(start + winIdx + 1);
 
       const tag = el.tagName.toLowerCase();
       const type = (el.getAttribute('type') || '').toLowerCase();
       const role = (el.getAttribute('role') || '').toLowerCase();
       const isPassword = tag === 'input' && type === 'password';
       const isProtected = isPassword || el.getAttribute('data-nova-protected') === 'true';
-      if (isPassword) hasPasswordField = true;
 
       const label = resolveElementLabel(el);
       const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -765,15 +785,23 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           .map((opt) => (opt.text || opt.value || '').trim().slice(0, 40));
       }
 
+      const groupCtx = extractGroupContext(el);
+      if (groupCtx) entry.ctx = groupCtx;
+
       elements.push(entry);
     });
 
     const obstacles = detectSecurityObstacles();
+    const nextOffset = start + pageSize < candidates.length ? start + pageSize : null;
 
     return {
       ok: true,
       url: location.href,
       totalScanned: candidates.length,
+      offset: start,
+      returnedCount: elements.length,
+      hasMore: nextOffset !== null,
+      nextOffset,
       hasPasswordField,
       hasCaptcha: obstacles.hasCaptcha,
       crossOriginIframes: obstacles.crossOriginIframes,
@@ -881,6 +909,40 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       ok: filled.length > 0,
       filledCount: filled.length,
       filled,
+      failed: failed.length ? failed : undefined
+    };
+  }
+
+  function handleBatchActions({ actions, visualHighlight }) {
+    if (!Array.isArray(actions) || actions.length === 0) {
+      return { ok: false, error: 'قائمة الإجراءات فارغة.' };
+    }
+    let succeededCount = 0;
+    const failed = [];
+
+    for (const act of actions.slice(0, 60)) {
+      const id = String(act.id || '');
+      const kind = String(act.kind || '').toLowerCase();
+      let res;
+      if (kind === 'check' || kind === 'radio' || kind === 'checkbox') {
+        const checked = act.checked !== undefined ? Boolean(act.checked) : (String(act.value || 'true') !== 'false');
+        res = handleToggleCheckbox({ id, checked, visualHighlight });
+      } else if (kind === 'select') {
+        res = handleSelectOption({ id, valueOrText: String(act.value || ''), visualHighlight });
+      } else {
+        res = handleFillInput({ id, value: act.value !== undefined && act.value !== null ? String(act.value) : '', visualHighlight });
+      }
+
+      if (res && res.ok) {
+        succeededCount++;
+      } else {
+        failed.push({ id, error: (res && res.error) || 'فشل التنفيذ' });
+      }
+    }
+
+    return {
+      ok: succeededCount > 0,
+      succeededCount,
       failed: failed.length ? failed : undefined
     };
   }
@@ -2251,7 +2313,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           return false;
 
         case 'SCAN_INTERACTIVE_ELEMENTS':
-          sendResponse(scanInteractiveElements());
+          sendResponse(scanInteractiveElements(message.offset || 0));
+          return false;
+
+        case 'BATCH_ACTIONS':
+          sendResponse(handleBatchActions(message));
           return false;
 
         case 'FILL_INPUT':
