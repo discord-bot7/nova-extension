@@ -643,7 +643,8 @@
           <div class="sheet-spacer"></div>
         </div>
         <div class="modal-body">
-          <p class="sheet-desc">يتطلب تحديث الإضافة المحمّلة يدويًا تثبيت مساعد محلي مرة واحدة على macOS أو Linux. افتح الطرفية داخل مجلد Nova المثبت وشغّل الأمر التالي.</p>
+          <p class="sheet-desc" id="updaterSetupDesc"></p>
+          <div class="clean-form" id="updaterInstallControls">
           <div class="field-group">
             <label for="updaterBrowser">المتصفح</label>
             <select id="updaterBrowser">
@@ -658,7 +659,8 @@
             <input id="updaterSetupCommand" dir="ltr" readonly />
           </div>
           <button type="button" class="btn-primary-full" id="copyUpdaterCommandBtn">نسخ الأمر</button>
-          <p class="sheet-desc">بعد التثبيت اضغط زر التحديث في رأس اللوحة. يجب أن يكون هذا هو مجلد الإضافة المحمّل في المتصفح.</p>
+          </div>
+          <p class="sheet-desc" id="updaterSetupHint"></p>
         </div>
       </div>
     </div>

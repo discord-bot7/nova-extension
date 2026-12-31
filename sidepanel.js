@@ -3094,8 +3094,15 @@ function updateSetupCommand() {
     `python3 nova_updater.py install --browser ${browser} --extension-id ${chrome.runtime.id}`;
 }
 
-function showUpdaterSetup() {
+function showUpdaterSetup(permissionHelp = false) {
   updateSetupCommand();
+  document.getElementById('updaterSetupDesc').textContent = permissionHelp
+    ? 'رفض النظام وصول Chrome إلى مجلد الإضافة. على macOS افتح إعدادات النظام، ثم الخصوصية والأمان، ثم الملفات والمجلدات، واسمح للمتصفح بالوصول إلى التنزيلات إذا كانت الإضافة هناك.'
+    : 'يتطلب تحديث الإضافة المحمّلة يدويًا تثبيت مساعد محلي مرة واحدة على macOS أو Linux. افتح الطرفية داخل مجلد Nova المثبت وشغّل الأمر التالي.';
+  document.getElementById('updaterInstallControls').classList.toggle('hidden', permissionHelp);
+  document.getElementById('updaterSetupHint').textContent = permissionHelp
+    ? 'بعد تعديل الإذن قد يلزم إعادة تشغيل المتصفح. يمكنك أيضًا تثبيت الإضافة من مجلد آخر وإعادة تسجيل المساعد.'
+    : 'بعد التثبيت اضغط زر التحديث في رأس اللوحة. يجب أن يكون هذا هو مجلد الإضافة المحمّل في المتصفح.';
   document.getElementById('updaterSetupModal').classList.remove('hidden');
   document.getElementById('closeUpdaterSetupBtn').focus();
 }
@@ -3116,7 +3123,13 @@ async function refreshNovaFromGitHub() {
       showUpdaterSetup();
       return;
     }
-    if (!result?.ok) throw new Error(result?.error || 'تعذر فحص التحديث.');
+    if (!result?.ok) {
+      if (/Operation not permitted|Permission denied|Errno 1|Errno 13/i.test(result?.error || '')) {
+        showUpdaterSetup(true);
+        return;
+      }
+      throw new Error(result?.error || 'تعذر فحص التحديث.');
+    }
     if (!result.available) {
       showToast('لديك أحدث نسخة من GitHub', 'success');
       el.githubUpdateBanner.classList.add('hidden');
@@ -3126,7 +3139,13 @@ async function refreshNovaFromGitHub() {
     const permissions = Array.isArray(result.permissionChanges) && result.permissionChanges.length > 0;
     if (permissions && !window.confirm('يتضمن التحديث تغييرات في صلاحيات الإضافة. راجع إصدار GitHub قبل الموافقة. هل تتابع؟')) return;
     const updated = await send({ op: 'update', sha: result.sha, allowPermissionChanges: permissions });
-    if (!updated?.ok) throw new Error(updated?.error || 'تعذر تثبيت التحديث.');
+    if (!updated?.ok) {
+      if (/Operation not permitted|Permission denied|Errno 1|Errno 13/i.test(updated?.error || '')) {
+        showUpdaterSetup(true);
+        return;
+      }
+      throw new Error(updated?.error || 'تعذر تثبيت التحديث.');
+    }
     if (updated.updated) {
       showToast('تم التحديث. ستُعاد تهيئة Nova الآن.', 'success');
       setTimeout(() => chrome.runtime.reload(), 600);
