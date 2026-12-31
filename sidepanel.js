@@ -1515,6 +1515,9 @@ function buildSafetyGateCard(gate) {
   const desc = document.createElement('p');
   desc.className = 'action-card-desc';
   desc.textContent = 'راجع الإجراء والوجهة والبيانات المعروضة قبل الموافقة.';
+  if (gate.requestCapturePermission) {
+    desc.textContent = 'يتطلب Chrome إذن الوصول إلى جميع المواقع لالتقاط التبويب عند غياب إذن activeTab. سيُطلب الإذن مؤقتاً ويُزال بعد انتهاء الطلب.';
+  }
 
   const preview = document.createElement('div');
   preview.className = 'safety-target-preview';
@@ -1558,16 +1561,35 @@ function buildSafetyGateCard(gate) {
     approveBtn.disabled = true;
     cancelBtn.disabled = true;
     pendingGate = null;
-    await chrome.runtime.sendMessage({
+    const result = await chrome.runtime.sendMessage({
       type: 'RESOLVE_SAFETY_GATE',
-      convId: activeConvId,
+      convId: gate.convId,
       gateId: gate.gateId,
       approved
-    }).catch(() => {});
+    }).catch(() => null);
     renderChatStream(true);
+    return result;
   };
 
-  approveBtn.addEventListener('click', () => resolveGate(true));
+  approveBtn.addEventListener('click', async () => {
+    if (gate.requestCapturePermission) {
+      try {
+        const granted = await chrome.permissions.request({ origins: ['<all_urls>'] });
+        if (!granted) { await resolveGate(false); return; }
+        await chrome.storage.local.set({ novaTemporaryCapturePermission: true });
+        const response = await resolveGate(true);
+        if (!response?.ok) {
+          await chrome.permissions.remove({ origins: ['<all_urls>'] });
+          await chrome.storage.local.remove('novaTemporaryCapturePermission');
+        }
+      } catch (_) {
+        try { await chrome.permissions.remove({ origins: ['<all_urls>'] }); } catch (__) {}
+        await resolveGate(false);
+      }
+      return;
+    }
+    await resolveGate(true);
+  });
   cancelBtn.addEventListener('click', () => resolveGate(false));
 
   btns.appendChild(approveBtn);

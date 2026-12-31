@@ -39,6 +39,10 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <section class="question-card"><div class="q-text">Pick the shape</div>
 <label><input type="radio" name="shape"><svg width="80" height="60" role="img" aria-label="Square"><rect width="50" height="50"/></svg>Square</label>
 <label><input type="radio" name="shape"><svg width="80" height="60" role="img" aria-label="Circle"><circle cx="30" cy="30" r="25"/></svg>Circle</label></section>
+<section class="question-card"><div class="q-text">Read the image</div><img id="figure-fixture" width="120" height="80">
+<fieldset><label><input type="radio" name="image">Image answer</label></fieldset></section>
+<div class="plain-block"><img id="outside-figure" width="120" height="80">
+<fieldset><legend>Read the outside figure</legend><label><input type="radio" name="outside">Outside answer</label></fieldset></div>
 <iframe id="nested" title="Embedded assessment"></iframe>
 <table><tr><td>Match Mercury</td><td><select id="native"><option value="">Choose</option></select></td></tr>
 <tr><td>Match Venus</td><td><button type="button" id="trigger" role="combobox" aria-controls="popup" aria-expanded="false">Choose planet</button></td></tr></table>
@@ -56,6 +60,10 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <div id="shadow"></div>
 <div data-hover id="hover-fixture" style="width:120px;height:35px" onmouseenter="this.dataset.entered='yes'" onmouseleave="this.dataset.left='yes'" onclick="this.dataset.clicked='yes'">Hover fixture</div>
 <script>
+const imageCanvas = document.createElement('canvas'); imageCanvas.width = 120; imageCanvas.height = 80;
+imageCanvas.getContext('2d').fillRect(0, 0, 120, 80);
+document.querySelector('#figure-fixture').src = imageCanvas.toDataURL('image/png');
+document.querySelector('#outside-figure').src = imageCanvas.toDataURL('image/png');
 document.querySelector('#destination').addEventListener('dragover', e => e.preventDefault());
 document.querySelector('#destination').addEventListener('drop', e => { e.preventDefault(); document.body.dataset.dropped = e.dataTransfer.getData('text/plain'); });
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML = '<button type="button">Shadow choice</button>';
@@ -159,10 +167,12 @@ server.listen(0, 'localhost', async () => {
     await evaluate('new Promise(r => setTimeout(r, 700))');
     const tab = (await evaluate('chrome.tabs.query({})')).find(t => t.url === url);
     assert.ok(tab, 'fixture tab');
+    const captured = await evaluate('chrome.tabs.captureVisibleTab(' + tab.windowId + ', {format:"png"}).then(s=>s.startsWith("data:image/png;base64,")).catch(e=>String(e))');
+    assert.match(captured, /activeTab|all_urls|permission/i, 'site access alone does not grant tab capture');
     await evaluate('chrome.scripting.executeScript(' + JSON.stringify({ target: { tabId: tab.id }, files: ['content.js'] }) + ')');
     const send = message => evaluate('chrome.tabs.sendMessage(' + tab.id + ',' + JSON.stringify(message) + ')');
     const backgroundSource = fs.readFileSync(path.join(root, 'background.js'), 'utf8');
-    const cropSource = backgroundSource.slice(backgroundSource.indexOf('async function cropQuestionImage'), backgroundSource.indexOf('async function executeAgentTool'));
+    const cropSource = backgroundSource.slice(backgroundSource.indexOf('async function cropQuestionImage'), backgroundSource.indexOf('async function analyzeQuestionGroups'));
     const cropResult = await evaluate(`(async () => {
       const crop = ${cropSource};
       const canvas = new OffscreenCanvas(200, 100);
@@ -201,6 +211,16 @@ server.listen(0, 'localhost', async () => {
     assert.equal((await send({ type: 'POSITION_VISUAL_CONTEXT', id: map.id, figureIndex: 0, scopedOnly: true })).crop.width, 90);
     assert.deepEqual(byLabel('Square').visualOptionIndexes, [1]);
     assert.deepEqual(byLabel('Circle').visualOptionIndexes, [2]);
+    const imageAnswer = byLabel('Image answer');
+    assert.ok(imageAnswer.visualContext?.key);
+    const imageRead = await send({ type: 'READ_QUESTION_FIGURE', id: imageAnswer.id, figureIndex: 0 });
+    assert.equal(imageRead.ok, true);
+    assert.match(imageRead.data, /^data:image\/png;base64,/);
+    const outside = byLabel('Outside answer');
+    assert.ok(outside.visualContext?.key);
+    assert.equal((await send({ type: 'READ_QUESTION_FIGURE', id: outside.id, figureIndex: 0 })).ok, true);
+    const visualScan = await send({ type: 'SCAN_QUESTION_VISUALS' });
+    assert.ok(visualScan.groups.some(g => g.key === imageAnswer.visualContext.key && /Read the image/.test(g.questionText)));
     const matchingVisual = await send({ type: 'POSITION_VISUAL_CONTEXT', id: portalRows[0].id, figureIndex: 0 });
     assert.equal(matchingVisual.ok, true);
     assert.match(matchingVisual.questionText, /Match the fractions/);

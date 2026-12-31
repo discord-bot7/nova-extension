@@ -51,6 +51,41 @@ const { background } = require('./helpers.cjs');
   assert.equal(visionCalls, 1);
   {
     const test = background();
+    const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test',
+      readOrigins: new Set(['https://example.test']), steps: [], mode: 'chat', wantsQuestionAnalysis: true,
+      questionImageResults: new Map([['card-a', { ok: true, description: 'The graph rises.' }]]) };
+    const send = test.chrome.tabs.sendMessage;
+    test.chrome.tabs.sendMessage = async (id, msg) => {
+      if (msg.type === 'GET_PAGE_CONTENT') return { title: 'Quiz', text: 'Read the graph' };
+      if (msg.type === 'SCAN_QUESTION_VISUALS') return { ok: true, total: 1, nextOffset: null,
+        groups: [{ id: 'visual_anchor_a', key: 'card-a', questionText: 'Read the graph' }] };
+      return send(id, msg);
+    };
+    const result = await test.ctx.executeAgentTool('c', 1, 'get_page_content', {}, {}, state);
+    assert.equal(result.questionVisuals.questions[0].visual.description, 'The graph rises.');
+  }
+  {
+    const test = background();
+    const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(), steps: [] };
+    let granted = false, removed = 0, captures = 0;
+    test.chrome.permissions.contains = async () => granted;
+    test.chrome.permissions.remove = async () => { granted = false; removed++; return true; };
+    test.chrome.storage.local.remove = async () => {};
+    test.chrome.tabs.captureVisibleTab = async () => {
+      if (!granted) throw Error("Either the '<all_urls>' or 'activeTab' permission is required.");
+      captures++; return 'data:image/png;base64,QUJD';
+    };
+    const pending = test.ctx.captureAuthorizedTab('c', 1, 1, 'https://example.test', state);
+    for (let i = 0; i < 100 && !state.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+    assert.equal(state.pendingGate.requestCapturePermission, true);
+    assert.equal(captures, 0);
+    granted = true; state.resolveGate(true);
+    assert.equal(await pending, 'data:image/png;base64,QUJD');
+    await test.ctx.releaseCapturePermission(state);
+    assert.equal(removed, 1);
+  }
+  {
+    const test = background();
     const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(['https://example.test']), steps: [] };
     const send = test.chrome.tabs.sendMessage;
     let captures = 0, requests = 0, crops = 0, restored = false;

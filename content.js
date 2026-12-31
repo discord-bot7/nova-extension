@@ -734,6 +734,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   const agentElements = new Map();
+  const visualAnchors = new Map();
   const preparedActions = new Map();
   let discoveredSelectOptions = new WeakSet();
   let selectOptionOwners = new WeakMap();
@@ -749,15 +750,39 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const background = (el.ownerDocument.defaultView || window).getComputedStyle(el).backgroundImage || '';
     return /url\(|image-set\(/i.test(background) ? background : '';
   }
-  const questionCardSelector = '.question-card, .q-card, .question, [data-question], [data-question-id], .quiz-item, .form-question, [class*="question" i]:not([class*="options" i]):not([class*="answers" i])';
+  const questionCardSelector = '.question-card, .q-card, .question, [data-question], [data-question-id], .quiz-item, .form-question, .question-item, .question-block, .question-container, .question-wrapper';
+  let expandedQuestionScopes = new WeakMap();
+  function canExpandQuestionScope(parent, base) {
+    if (['BODY', 'HTML', 'MAIN'].includes(parent.tagName)) return false;
+    const cards = Array.from(parent.querySelectorAll(questionCardSelector + ', fieldset, [role="radiogroup"]'));
+    if (cards.some(card => card !== base && !card.contains(base) && !base.contains(card))) return false;
+    const controls = Array.from(parent.querySelectorAll('input, select, textarea, [role="radio"], [role="checkbox"]'));
+    if (controls.length > 30) return false;
+    const radioNames = new Set(controls.filter(c => c.type === 'radio' && c.name).map(c => c.name));
+    return radioNames.size <= 1;
+  }
   function questionScope(el) {
     const explicit = el.closest(questionCardSelector) || el.closest('fieldset, [role="radiogroup"], [role="group"]');
-    if (explicit) return explicit;
-    for (let parent = el.parentElement, depth = 0; parent && depth < 5 && !['BODY', 'HTML', 'MAIN'].includes(parent.tagName); parent = parent.parentElement, depth++) {
-      if (parent.querySelectorAll('input, select, textarea, [role="radio"], [role="checkbox"]').length > 30) break;
-      if (parent.querySelector('img, svg, canvas, [role="img"], ' + backgroundFigureSelector) && questionFigures(parent).length) return parent;
+    if (explicit) {
+      if (expandedQuestionScopes.has(explicit)) return expandedQuestionScopes.get(explicit);
+      let scope = explicit;
+      const hasFigures = questionFigures(explicit).length > 0;
+      if (!hasFigures || explicit.matches('fieldset, [role="radiogroup"], [role="group"]')) {
+        for (let parent = explicit.parentElement, depth = 0; parent && depth < 4; parent = parent.parentElement, depth++) {
+          if (!canExpandQuestionScope(parent, explicit)) break;
+          if (questionFigures(parent).some(figure => !explicit.contains(figure))) { scope = parent; break; }
+        }
+      }
+      expandedQuestionScopes.set(explicit, scope);
+      return scope;
     }
-    return null;
+    let scope = null;
+    for (let parent = el.parentElement, depth = 0; parent && depth < 5 && !['BODY', 'HTML', 'MAIN', 'FORM'].includes(parent.tagName); parent = parent.parentElement, depth++) {
+      if (!canExpandQuestionScope(parent, el)) break;
+      if (parent.querySelectorAll('h1, h2, h3, h4, legend').length > 1) break;
+      if (parent.querySelector('img, svg, canvas, [role="img"], ' + backgroundFigureSelector) && questionFigures(parent).length) scope = parent;
+    }
+    return scope;
   }
   function questionFigures(scope) {
     return Array.from(scope.querySelectorAll('img, svg, canvas, [role="img"], iframe, ' + backgroundFigureSelector)).filter(el => {
@@ -766,10 +791,15 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       const standard = el.matches('img, svg, canvas, [role="img"], iframe');
       if (!standard && (!backgroundFigureSource(el) || el.querySelector('img, svg, canvas, [role="img"]'))) return false;
       if (el.tagName.toLowerCase() === 'svg' && el.closest('button, a, [role="button"]') && el.getAttribute('role') !== 'img') return false;
-      if (!isElementVisible(el)) return false;
+      const pendingImage = el.tagName === 'IMG' && (!el.complete || !el.naturalWidth) &&
+        Boolean(el.getAttribute('src') || el.getAttribute('data-src') || el.getAttribute('srcset'));
+      if (!isElementVisible(el)) {
+        const style = (el.ownerDocument.defaultView || window).getComputedStyle(el);
+        return pendingImage && style.display !== 'none' && style.visibility !== 'hidden';
+      }
       const r = el.getBoundingClientRect();
       const image = !standard || ['img', 'canvas', 'iframe'].includes(el.tagName.toLowerCase());
-      return r.width >= (image ? 24 : 64) && r.height >= (image ? 20 : 40);
+      return pendingImage || (r.width >= (image ? 24 : 64) && r.height >= (image ? 20 : 40));
     });
   }
   function questionVisualContext(el, cache) {
@@ -862,6 +892,49 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return serializeMathNode(node).replace(/\s+/g, ' ').trim().replace(/[✓✔]$/, '').trim();
   }
 
+  function figureViewportCrop(element) {
+    const r = element.getBoundingClientRect();
+    let x = r.left, y = r.top, width = r.width, height = r.height, clipped = false;
+    let doc = element.ownerDocument;
+    try {
+      while (doc !== document) {
+        const frame = doc.defaultView?.frameElement;
+        if (!frame) return null;
+        const box = frame.getBoundingClientRect();
+        const sx = box.width / (frame.offsetWidth || box.width), sy = box.height / (frame.offsetHeight || box.height);
+        const left = box.left + frame.clientLeft * sx, top = box.top + frame.clientTop * sy;
+        x = left + x * sx; y = top + y * sy; width *= sx; height *= sy;
+        const right = Math.min(x + width, left + frame.clientWidth * sx);
+        const bottom = Math.min(y + height, top + frame.clientHeight * sy);
+        const nextX = Math.max(x, left), nextY = Math.max(y, top);
+        clipped = clipped || nextX > x || nextY > y || right < x + width || bottom < y + height;
+        x = nextX; y = nextY; width = Math.max(0, right - x); height = Math.max(0, bottom - y);
+        doc = frame.ownerDocument;
+      }
+    } catch (_) { return null; }
+    return { x, y, width, height, clipped, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
+  }
+
+  function readQuestionFigure(id, index) {
+    const target = findAgentElement(id);
+    const scope = target && questionScope(target);
+    const figure = scope && questionFigures(scope)[index];
+    if (!figure || !['IMG', 'CANVAS'].includes(figure.tagName)) return { ok: false };
+    try {
+      const width = figure.tagName === 'IMG' ? figure.naturalWidth : figure.width;
+      const height = figure.tagName === 'IMG' ? figure.naturalHeight : figure.height;
+      if (!width || !height) return { ok: false };
+      const scale = Math.min(1, 2048 / Math.max(width, height));
+      const canvas = figure.ownerDocument.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      canvas.getContext('2d').drawImage(figure, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/png');
+      return /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data) && data.length <= 16000000
+        ? { ok: true, data } : { ok: false };
+    } catch (_) { return { ok: false }; }
+  }
+
   function positionVisualContext(id, figureIndex = -1, scopedOnly = false) {
     const target = findAgentElement(id);
     if (!target || !isElementVisible(target)) return { ok: false, error: 'أعد مسح السؤال أولاً.' };
@@ -892,17 +965,14 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     copy.querySelectorAll('input, textarea, select, script, style, [contenteditable], [hidden], [aria-hidden="true"]').forEach(n => n.remove());
     const heading = scope.querySelector('.q-text, .q-prompt, legend');
     const questionText = [heading ? selectOptionText(heading) : '', selectOptionText(copy)].filter(Boolean).join(' ');
-    const rect = figureIndex >= 0 ? destination.getBoundingClientRect() : null;
-    const crop = rect && destination.ownerDocument === document ? {
-      x: rect.left, y: rect.top, width: rect.width, height: rect.height,
-      viewportWidth: window.innerWidth, viewportHeight: window.innerHeight
-    } : null;
+    const crop = figureIndex >= 0 ? figureViewportCrop(destination) : null;
     const figureLabel = figureIndex >= 0 ? [
       destination.getAttribute('alt') || destination.getAttribute('aria-label') || '',
       destination.closest('label, .answer-option, .answer-choice, [role="radio"], [role="option"]')?.textContent || ''
     ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 180) : '';
     return { ok: true, figureCount: figures.length, totalFigures: candidates.length,
       questionText: questionText.slice(0, 4000), crop, figureLabel,
+      imageReady: figureIndex < 0 || destination.tagName !== 'IMG' || (destination.complete && destination.naturalWidth > 0),
       scrollPosition: scopedOnly && figureIndex < 0 ? { x: window.scrollX, y: window.scrollY } : null };
   }
 
@@ -954,6 +1024,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   function scanInteractiveElements(offset = 0) {
     // References stay in the isolated content-script world.
     agentElements.clear();
+    expandedQuestionScopes = new WeakMap();
     preparedActions.clear();
     discoveredSelectOptions = new WeakSet();
     selectOptionOwners = new WeakMap();
@@ -1151,8 +1222,32 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function findAgentElement(id) {
-    const el = agentElements.get(String(id));
+    const el = agentElements.get(String(id)) || visualAnchors.get(String(id));
     return el && el.isConnected && isAccessibleDocument(el.ownerDocument) ? el : null;
+  }
+
+  function scanQuestionVisuals(offset = 0) {
+    expandedQuestionScopes = new WeakMap();
+    visualAnchors.clear();
+    const cache = new WeakMap(), groups = new Map();
+    const controls = interactiveCandidates('input:not([type="hidden"]), textarea, select, button, [role="radio"], [role="checkbox"], [role="combobox"], .answer-option, .answer-choice, .mq-cs-btn').slice(0, 3000);
+    for (const control of controls) {
+      if (control.matches('button[type="submit"], input[type="submit"], input[type="password"]')) continue;
+      if (control.tagName === 'BUTTON' && !control.matches('.mq-cs-btn, [role="radio"], [role="checkbox"], [role="combobox"]') &&
+        !control.closest(questionCardSelector)) continue;
+      const visual = questionVisualContext(control, cache);
+      if (!visual || groups.has(visual.key)) continue;
+      const scope = questionScope(control);
+      const copy = scope.cloneNode(true);
+      copy.querySelectorAll('input, select, textarea, script, style, [hidden], [aria-hidden="true"], [contenteditable]').forEach(n => n.remove());
+      const id = 'visual_anchor_' + visual.key;
+      visualAnchors.set(id, control);
+      groups.set(visual.key, { id, key: visual.key, figureCount: visual.figureCount,
+        questionText: selectOptionText(copy).slice(0, 1800) });
+    }
+    const all = [...groups.values()], start = Math.max(0, Math.floor(Number(offset) || 0)), size = 24;
+    return { ok: true, groups: all.slice(start, start + size), total: all.length,
+      nextOffset: start + size < all.length ? start + size : null };
   }
 
   function readSelectOptions(id, offset = 0, element = null) {
@@ -1276,6 +1371,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function prepareAgentAction({ id, kind, targetId, optionIndex }) {
+    if (!agentElements.has(String(id)) || (kind === 'match' && !agentElements.has(String(targetId)))) {
+      return { ok: false, error: 'أعد مسح عناصر التحكم قبل التنفيذ.' };
+    }
     const el = findAgentElement(id);
     if (!validActionTarget(el, kind)) return { ok: false, error: 'العنصر غير صالح. أعد مسح الصفحة.' };
     const target = kind === 'match' ? findAgentElement(targetId) : null;
@@ -3360,12 +3458,20 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           sendResponse(scanInteractiveElements(message.offset || 0));
           return false;
 
+        case 'SCAN_QUESTION_VISUALS':
+          sendResponse(scanQuestionVisuals(message.offset || 0));
+          return false;
+
         case 'READ_SELECT_OPTIONS':
           sendResponse(readSelectOptions(message.id, message.offset));
           return false;
 
         case 'POSITION_VISUAL_CONTEXT':
           sendResponse(positionVisualContext(message.id, Number.isInteger(message.figureIndex) ? message.figureIndex : -1, !!message.scopedOnly));
+          return false;
+
+        case 'READ_QUESTION_FIGURE':
+          sendResponse(readQuestionFigure(message.id, Number(message.figureIndex)));
           return false;
 
         case 'RESTORE_VISUAL_SCROLL':
