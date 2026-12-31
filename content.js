@@ -1810,6 +1810,65 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       cursor: not-allowed;
     }
 
+    /* ---- Interactive Screen-Area Crop Overlay ---- */
+    .nova-crop-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2147483647;
+      cursor: crosshair;
+      pointer-events: auto;
+      user-select: none;
+      background: rgba(15, 23, 42, 0.28);
+      animation: qaFadeIn 150ms ease-out forwards;
+    }
+
+    .nova-crop-overlay.dragging {
+      background: transparent;
+    }
+
+    .nova-crop-hint {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #0F172A;
+      border: 1px solid rgba(37, 99, 235, 0.25);
+      border-radius: 999px;
+      padding: 8px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      direction: rtl;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .nova-crop-rect {
+      position: fixed;
+      border: 2px solid #2563EB;
+      border-radius: 8px;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.42), 0 0 0 3px rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      display: none;
+    }
+
+    .nova-crop-size {
+      position: absolute;
+      bottom: -26px;
+      left: 0;
+      background: #2563EB;
+      color: #FFFFFF;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+      direction: ltr;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -2390,6 +2449,121 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }, { passive: true });
 
   // =========================================================================
+  // 5b. Interactive Screen-Area Crop Selector (Shadow DOM)
+  // =========================================================================
+
+  let activeCropCleanup = null;
+
+  function beginInteractiveAreaCrop() {
+    return new Promise((resolve) => {
+      if (activeCropCleanup) {
+        activeCropCleanup({ ok: false, cancelled: true });
+      }
+
+      ensureShadowHost();
+      hideFloatingBadge();
+
+      const overlay = document.createElement('div');
+      overlay.className = 'nova-crop-overlay';
+
+      const hint = document.createElement('div');
+      hint.className = 'nova-crop-hint';
+      hint.textContent = '✂️ اسحب بالماوس لتحديد الجزء المطلوب تصويره • اضغط Esc للإلغاء';
+      overlay.appendChild(hint);
+
+      const rectEl = document.createElement('div');
+      rectEl.className = 'nova-crop-rect';
+      const sizeBadge = document.createElement('span');
+      sizeBadge.className = 'nova-crop-size';
+      rectEl.appendChild(sizeBadge);
+      overlay.appendChild(rectEl);
+
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+      let curRect = null;
+
+      const finish = (result) => {
+        if (!activeCropCleanup) return;
+        activeCropCleanup = null;
+        window.removeEventListener('keydown', onKeyDown, true);
+        overlay.remove();
+        requestAnimationFrame(() => resolve(result));
+      };
+
+      activeCropCleanup = finish;
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          finish({ ok: false, cancelled: true });
+        }
+      };
+      window.addEventListener('keydown', onKeyDown, true);
+
+      overlay.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        finish({ ok: false, cancelled: true });
+      });
+
+      overlay.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        overlay.classList.add('dragging');
+        rectEl.style.display = 'block';
+        rectEl.style.left = `${startX}px`;
+        rectEl.style.top = `${startY}px`;
+        rectEl.style.width = '0px';
+        rectEl.style.height = '0px';
+      });
+
+      overlay.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        const x = Math.max(0, Math.min(e.clientX, window.innerWidth));
+        const y = Math.max(0, Math.min(e.clientY, window.innerHeight));
+        const left = Math.min(startX, x);
+        const top = Math.min(startY, y);
+        const width = Math.abs(x - startX);
+        const height = Math.abs(y - startY);
+        curRect = { x: left, y: top, width, height };
+        rectEl.style.left = `${left}px`;
+        rectEl.style.top = `${top}px`;
+        rectEl.style.width = `${width}px`;
+        rectEl.style.height = `${height}px`;
+        sizeBadge.textContent = `${Math.round(width)} × ${Math.round(height)}`;
+      });
+
+      overlay.addEventListener('mouseup', (e) => {
+        if (!dragging) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragging = false;
+        if (!curRect || curRect.width < 14 || curRect.height < 14) {
+          finish({ ok: false, cancelled: true });
+          return;
+        }
+        finish({
+          ok: true,
+          rect: {
+            ...curRect,
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            dpr: window.devicePixelRatio || 1
+          }
+        });
+      });
+
+      shadowRoot.appendChild(overlay);
+    });
+  }
+
+  // =========================================================================
   // 6. Content Script Message Listener
   // =========================================================================
 
@@ -2465,6 +2639,17 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         case 'CLEAR_HIGHLIGHTS':
           setSafetyTargetHighlight(null, false);
           if (highlightLayer) highlightLayer.textContent = '';
+          sendResponse({ ok: true });
+          return false;
+
+        case 'BEGIN_AREA_CROP':
+          beginInteractiveAreaCrop().then((res) => sendResponse(res));
+          return true;
+
+        case 'CANCEL_AREA_CROP':
+          if (activeCropCleanup) {
+            activeCropCleanup({ ok: false, cancelled: true });
+          }
           sendResponse({ ok: true });
           return false;
 

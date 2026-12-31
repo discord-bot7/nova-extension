@@ -1,14 +1,19 @@
 /**
- * Nova — Side Panel Controller
- * Pure White RTL interface, Per-Tab Session Isolation, Screenshot Compression/Download,
- * Quick Prompts Management, Safety Gate & Zero-Knowledge Local Secure Input Modal,
- * Safe DOM Markdown Renderer (Zero innerHTML), and Keep-Alive Service Worker Port.
+ * Nova v2.0 — Side Panel Controller
+ * - Gemini-Style Persistent Conversations System + Slide-in Drawer (persists across tabs & sites)
+ * - Real-Time Word-by-Word Live Streaming Renderer
+ * - Area Crop Screenshot, Clipboard Paste (Cmd+V), Drag & Drop Images, & Lightbox Zoom
+ * - Hover Copy & Edit-and-Resend on User Messages + Regenerate & Star/Save on Assistant Replies
+ * - Arabic Voice-to-Text Dictation (Web Speech API)
+ * - 4 Signature White Accent Themes (Cobalt, Emerald, Violet, Obsidian) & Markdown Export
+ *
+ * Security: 100% Safe DOM creation — Zero innerHTML anywhere.
  */
 
 'use strict';
 
 // ============================================================================
-// Constants & Default State
+// Constants & State
 // ============================================================================
 
 const GITHUB_REPO_SLUG = 'discord-bot7/nova-extension';
@@ -23,7 +28,8 @@ const DEFAULT_SETTINGS = {
   visualHighlight: true,
   quickAskEnabled: true,
   customSensitiveKeywords: '',
-  interactionMode: 'chat'
+  interactionMode: 'chat',
+  accentTheme: 'cobalt'
 };
 
 const DEFAULT_QUICK_PROMPTS = [
@@ -71,21 +77,39 @@ let fetchedModelsCache = [];
 let keyFetchDebounceTimer = null;
 let lastFetchedKey = '';
 let customQuickPrompts = [];
-let activeMode = 'chat'; // 'chat' | 'agent'
-let currentSession = null;
-let isTabRunning = false;
+let activeMode = 'chat';
+
+// Persistent Conversations & Saved Answers State
+let activeConvId = null;
+let currentConversation = null;
+let conversationsList = [];
+let savedAnswers = []; // [{ id, msgId, convTitle, text, createdAt }]
+let activeDrawerTab = 'chats'; // 'chats' | 'saved'
+
+// Live Execution & Streaming State
+let isConvRunning = false;
 let currentRunStartedAt = null;
 let liveTimerInterval = null;
+let liveStreamingText = '';
 let liveSteps = [];
 let pendingGate = null;
 let pendingSecureInput = null;
 
-// Screenshot (up to 5) & Live Selection staging state
+// Edit Past Message State
+let editingMessageState = null; // { messageId, originalText, selectedQuote }
+
+// Screenshots (up to 5) & Highlighted Selection State
 const MAX_SCREENSHOTS = 5;
 let pendingScreenshots = []; // [{ id, visionDataUrl, thumbnailDataUrl, originalDataUrl, width, height }]
 let pendingSelectionText = '';
 
-// Keep-alive Port to Background Service Worker
+// Lightbox, Area Crop, & Voice Dictation State
+let activeLightboxSrc = '';
+let isAreaCropping = false;
+let speechRecognition = null;
+let isRecordingVoice = false;
+
+// Keep-alive Port
 let bgPort = null;
 let keepAliveInterval = null;
 
@@ -94,6 +118,8 @@ let keepAliveInterval = null;
 // ============================================================================
 
 const el = {
+  appShell: document.getElementById('appShell'),
+  openDrawerBtn: document.getElementById('openDrawerBtn'),
   headerModelPicker: document.getElementById('headerModelPicker'),
   headerModelPill: document.getElementById('headerModelPill'),
   headerModelLabel: document.getElementById('headerModelLabel'),
@@ -104,6 +130,8 @@ const el = {
   activeTabDomain: document.getElementById('activeTabDomain'),
   tokenCounterPill: document.getElementById('tokenCounterPill'),
   tokenCountValue: document.getElementById('tokenCountValue'),
+  newChatBtn: document.getElementById('newChatBtn'),
+  exportChatBtn: document.getElementById('exportChatBtn'),
   clearChatBtn: document.getElementById('clearChatBtn'),
 
   navSlider: document.getElementById('navSlider'),
@@ -132,6 +160,11 @@ const el = {
   liveStepsLog: document.getElementById('liveStepsLog'),
   stopAgentBtn: document.getElementById('stopAgentBtn'),
 
+  composerDock: document.getElementById('composerDock'),
+  editModeBanner: document.getElementById('editModeBanner'),
+  editModeText: document.getElementById('editModeText'),
+  cancelEditBtn: document.getElementById('cancelEditBtn'),
+
   selectionPreview: document.getElementById('selectionPreview'),
   selectionCharsPill: document.getElementById('selectionCharsPill'),
   selectionPreviewText: document.getElementById('selectionPreviewText'),
@@ -150,6 +183,8 @@ const el = {
   modeHintBadge: document.getElementById('modeHintBadge'),
 
   captureScreenshotBtn: document.getElementById('captureScreenshotBtn'),
+  cropScreenshotBtn: document.getElementById('cropScreenshotBtn'),
+  voiceMicBtn: document.getElementById('voiceMicBtn'),
   chatInput: document.getElementById('chatInput'),
   sendMsgBtn: document.getElementById('sendMsgBtn'),
 
@@ -176,9 +211,27 @@ const el = {
   modelSelect: document.getElementById('modelSelect'),
   customModelGroup: document.getElementById('customModelGroup'),
   customModelInput: document.getElementById('customModelInput'),
+  accentSwatches: document.getElementById('accentSwatches'),
   visualHighlightToggle: document.getElementById('visualHighlightToggle'),
   quickAskToggle: document.getElementById('quickAskToggle'),
   sensitiveKeywordsInput: document.getElementById('sensitiveKeywordsInput'),
+
+  // History & Saved Drawer
+  historyDrawerBackdrop: document.getElementById('historyDrawerBackdrop'),
+  historyDrawer: document.getElementById('historyDrawer'),
+  drawerNewChatBtn: document.getElementById('drawerNewChatBtn'),
+  closeDrawerBtn: document.getElementById('closeDrawerBtn'),
+  drawerTabChats: document.getElementById('drawerTabChats'),
+  drawerTabSaved: document.getElementById('drawerTabSaved'),
+  savedCountBadge: document.getElementById('savedCountBadge'),
+  drawerSearchInput: document.getElementById('drawerSearchInput'),
+  drawerListContainer: document.getElementById('drawerListContainer'),
+
+  // Lightbox Modal
+  imageLightboxModal: document.getElementById('imageLightboxModal'),
+  lightboxImg: document.getElementById('lightboxImg'),
+  lightboxDownloadBtn: document.getElementById('lightboxDownloadBtn'),
+  closeLightboxBtn: document.getElementById('closeLightboxBtn'),
 
   // Secure Local Input Modal
   secureInputModal: document.getElementById('secureInputModal'),
@@ -235,6 +288,30 @@ const Icons = {
   check: (size = 13) => makeSvg([
     { d: 'M20 6L9 17L4 12', stroke: 'currentColor', 'stroke-width': '2.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
   ], size),
+  edit: (size = 12) => makeSvg([
+    { d: 'M12 20H21M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L7 19L3 20L4 16L16.5 3.5Z', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
+  ], size),
+  refresh: (size = 13) => makeSvg([
+    { d: 'M21 12A9 9 0 1 1 18.36 5.64L21 8M21 3V8H16', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
+  ], size),
+  star: (size = 13, filled = false) => makeSvg([
+    {
+      d: 'M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z',
+      stroke: 'currentColor',
+      fill: filled ? 'currentColor' : 'none',
+      'stroke-width': '1.9',
+      'stroke-linejoin': 'round'
+    }
+  ], size),
+  pin: (size = 13, filled = false) => makeSvg([
+    {
+      d: 'M12 17V22M5 17H19V15L17 13V7L18 5V3H6V5L7 7V13L5 15V17Z',
+      stroke: 'currentColor',
+      fill: filled ? 'currentColor' : 'none',
+      'stroke-width': '1.8',
+      'stroke-linejoin': 'round'
+    }
+  ], size),
   shieldAlert: (size = 22) => makeSvg([
     { d: 'M12 2L4 5V11C4 16.55 7.42 21.74 12 23C16.58 21.74 20 16.55 20 11V5L12 2Z', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linejoin': 'round' },
     { d: 'M12 8V13M12 16.5H12.01', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round' }
@@ -249,7 +326,7 @@ const Icons = {
   eyeOff: (size = 16) => makeSvg([
     { d: 'M17.94 17.94A10.07 10.07 0 0 1 12 20C5 20 1 12 1 12A18.45 18.45 0 0 1 5.06 6.06M9.9 4.24A9.12 9.12 0 0 1 12 4C19 4 23 12 23 12A18.5 18.5 0 0 1 20.84 15.19M1 1L23 23', stroke: 'currentColor', 'stroke-width': '1.85', 'stroke-linecap': 'round' }
   ], size),
-  trash: (size = 14) => makeSvg([
+  trash: (size = 13) => makeSvg([
     { d: 'M3 6H21M8 6V4H16V6M19 6L18 20H6L5 6', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
   ], size),
   summary: (size = 17) => makeSvg([
@@ -259,9 +336,8 @@ const Icons = {
     { tag: 'rect', x: '3', y: '4', width: '18', height: '16', rx: '3', stroke: 'currentColor', 'stroke-width': '1.9' },
     { d: 'M7 9H17M7 13H13', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round' }
   ], size),
-  camera: (size = 17) => makeSvg([
-    { d: 'M23 19C23 20.1 22.1 21 21 21H3C1.9 21 1 20.1 1 19V8C1 6.9 1.9 6 3 6H7L9 3H15L17 6H21C22.1 6 23 6.9 23 8V19Z', stroke: 'currentColor', 'stroke-width': '1.85', 'stroke-linejoin': 'round' },
-    { tag: 'circle', cx: '12', cy: '13', r: '3.5', stroke: 'currentColor', 'stroke-width': '1.85' }
+  crop: (size = 17) => makeSvg([
+    { d: 'M6 2V16C6 17.1 6.9 18 8 18H22M18 22V8C18 6.9 17.1 6 16 6H2', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
   ], size),
   download: (size = 11) => makeSvg([
     { d: 'M12 3V15M12 15L7 10M12 15L17 10M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17', stroke: 'currentColor', 'stroke-width': '2.1', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
@@ -272,7 +348,7 @@ const Icons = {
 };
 
 // ============================================================================
-// Safe Markdown-to-DOM Renderer (Zero innerHTML — XSS Safe)
+// Safe Markdown-to-DOM Renderer (Zero innerHTML)
 // ============================================================================
 
 function appendInlineMarkdown(parent, text) {
@@ -309,7 +385,7 @@ function appendInlineMarkdown(parent, text) {
   }
 }
 
-function renderSafeMarkdown(container, rawText) {
+function renderSafeMarkdown(container, rawText, appendStreamingCaret = false) {
   container.textContent = '';
   const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
   let i = 0;
@@ -392,18 +468,23 @@ function renderSafeMarkdown(container, rawText) {
   }
 
   if (inCode && codeBuf.length > 0) flushCode();
+
+  if (appendStreamingCaret) {
+    const caret = document.createElement('span');
+    caret.className = 'stream-cursor';
+    const lastBlock = container.lastElementChild || container;
+    lastBlock.appendChild(caret);
+  }
 }
 
 // ============================================================================
-// Toast Notifications
+// Utilities & Toasts
 // ============================================================================
 
 function showToast(message, variant = 'default') {
   const pill = document.createElement('div');
   pill.className = `toast-pill ${variant}`;
-  if (variant === 'success') {
-    pill.appendChild(Icons.check(14));
-  }
+  if (variant === 'success') pill.appendChild(Icons.check(14));
   const span = document.createElement('span');
   span.textContent = message;
   pill.appendChild(span);
@@ -415,8 +496,49 @@ function showToast(message, variant = 'default') {
   }, 2400);
 }
 
+async function copyTextSafely(text) {
+  const value = String(text || '');
+  if (!value) return false;
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch (_) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (__) {
+      return false;
+    }
+  }
+}
+
+function formatDurationArabic(ms) {
+  const totalSec = Math.max(0.1, (Number(ms) || 0) / 1000);
+  if (totalSec < 60) return `${totalSec.toFixed(1)} ث`;
+  const mins = Math.floor(totalSec / 60);
+  const remSec = Math.round(totalSec % 60);
+  return `${mins} د ${remSec} ث`;
+}
+
+function formatRelativeDateArabic(ts) {
+  const diffMin = Math.round((Date.now() - (Number(ts) || Date.now())) / 60000);
+  if (diffMin < 1) return 'الآن';
+  if (diffMin < 60) return `منذ ${diffMin} د`;
+  const diffHr = Math.round(diffMin / 60);
+  if (diffHr < 24) return `منذ ${diffHr} س`;
+  const diffDay = Math.round(diffHr / 24);
+  return `منذ ${diffDay} يوم`;
+}
+
 // ============================================================================
-// Keep-Alive Connection to Background Service Worker
+// Keep-Alive Port & Live SSE Streaming Events
 // ============================================================================
 
 function connectBackgroundPort() {
@@ -428,25 +550,34 @@ function connectBackgroundPort() {
 
   bgPort.onMessage.addListener((msg) => {
     if (!msg || !msg.type) return;
-    if (msg.tabId !== undefined && msg.tabId !== currentTabId) return;
 
     switch (msg.type) {
-      case 'TAB_SESSION_UPDATED':
-        refreshActiveTabSession();
+      case 'CONVERSATIONS_UPDATED':
+        refreshActiveConversation();
         break;
 
       case 'AGENT_STATUS':
-        isTabRunning = Boolean(msg.running);
-        currentRunStartedAt = isTabRunning ? (msg.startedAt || Date.now()) : null;
-        if (!isTabRunning) {
+        if (msg.convId && msg.convId !== activeConvId) return;
+        isConvRunning = Boolean(msg.running);
+        currentRunStartedAt = isConvRunning ? (msg.startedAt || Date.now()) : null;
+        if (!isConvRunning) {
+          liveStreamingText = '';
           pendingGate = null;
           pendingSecureInput = null;
+          removeLiveStreamBubble();
         }
         renderLiveStepsBar();
         updateComposerAvailability();
         break;
 
+      case 'STREAM_CHUNK':
+        if (msg.convId !== activeConvId) return;
+        liveStreamingText = msg.text || '';
+        updateLiveStreamBubble(liveStreamingText);
+        break;
+
       case 'AGENT_STEP':
+        if (msg.convId !== activeConvId) return;
         if (msg.step) {
           liveSteps.push(msg.step);
           if (liveSteps.length > 20) liveSteps.shift();
@@ -455,17 +586,21 @@ function connectBackgroundPort() {
         break;
 
       case 'SAFETY_GATE_REQUEST':
+        if (msg.convId !== activeConvId) return;
         pendingGate = msg.gate || null;
         renderChatStream(true);
         break;
 
       case 'SECURE_INPUT_REQUEST':
+        if (msg.convId !== activeConvId) return;
         pendingSecureInput = msg.request || null;
         renderChatStream(true);
         break;
 
       case 'SELECTION_UPDATED':
-        setStagedSelection(msg.text || '');
+        if (msg.tabId === currentTabId) {
+          setStagedSelection(msg.text || '');
+        }
         break;
     }
   });
@@ -486,14 +621,12 @@ function connectBackgroundPort() {
 }
 
 // ============================================================================
-// Tab Switching, Navigation & Mode Slider
+// Navigation, Mode Slider, & Accent Themes
 // ============================================================================
 
 function switchMainTab(tabName) {
   const indexMap = { chat: 0, profile: 1, settings: 2 };
   const idx = indexMap[tabName] ?? 0;
-
-  // In RTL, slider starts at right: 3.5px and translates negatively to the left
   el.navSlider.style.transform = `translateX(${-idx * 100}%)`;
 
   el.navTabs.forEach((btn) => {
@@ -511,7 +644,6 @@ function setInteractionMode(mode, persist = true) {
   activeMode = mode === 'agent' ? 'agent' : 'chat';
   const isAgent = activeMode === 'agent';
 
-  // In RTL, option 0 (chat) is on the right, option 1 (agent) shifts -100% left
   el.modeSlider.style.transform = isAgent ? 'translateX(-100%)' : 'translateX(0%)';
   el.modeBtnChat.classList.toggle('active', !isAgent);
   el.modeBtnAgent.classList.toggle('active', isAgent);
@@ -521,11 +653,11 @@ function setInteractionMode(mode, persist = true) {
   if (isAgent) {
     el.modeHintBadge.textContent = 'تعبئة ونقر تلقائي';
     el.modeHintBadge.classList.add('agent-active');
-    el.chatInput.placeholder = 'اطلب من Nova تعبئة نموذج، النقر، أو تنفيذ مهمة...';
+    el.chatInput.placeholder = 'اطلب تعبئة نموذج، النقر، أو الصق صورة (Cmd+V)...';
   } else {
     el.modeHintBadge.textContent = 'توفير التوكنز';
     el.modeHintBadge.classList.remove('agent-active');
-    el.chatInput.placeholder = 'اسأل Nova عن الصفحة أو أرفق لقطة شاشة...';
+    el.chatInput.placeholder = 'اسأل Nova أو الصق صورة (Cmd+V)...';
   }
 
   if (persist) {
@@ -534,8 +666,20 @@ function setInteractionMode(mode, persist = true) {
   }
 }
 
+function applyAccentTheme(themeName, persist = false) {
+  const valid = ['cobalt', 'emerald', 'violet', 'obsidian'].includes(themeName) ? themeName : 'cobalt';
+  document.documentElement.dataset.accent = valid;
+  el.accentSwatches.querySelectorAll('.accent-swatch').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.accentChoice === valid);
+  });
+  if (persist) {
+    currentSettings.accentTheme = valid;
+    chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
+  }
+}
+
 // ============================================================================
-// Active Browser Tab Tracking (Per-Tab Chat History)
+// Active Browser Tab Context (Conversation Stays Persistent Across All Tabs!)
 // ============================================================================
 
 function isRestrictedUrl(url) {
@@ -550,7 +694,7 @@ function updateHeaderTabInfo(tab) {
   el.tabStatusDot.classList.toggle('restricted', restricted);
 
   if (restricted) {
-    el.activeTabDomain.textContent = 'صفحة محمية من المتصفح';
+    el.activeTabDomain.textContent = 'صفحة متصفح محمية';
     return;
   }
 
@@ -558,64 +702,329 @@ function updateHeaderTabInfo(tab) {
     const parsed = new URL(currentTabUrl);
     el.activeTabDomain.textContent = parsed.hostname.replace(/^www\./, '');
   } catch (_) {
-    el.activeTabDomain.textContent = tab.title || 'التبويب الحالي';
+    el.activeTabDomain.textContent = tab.title || 'التبويب النشط';
   }
 }
 
-async function syncToActiveTab() {
+async function syncActiveBrowserTab() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab || typeof tab.id !== 'number') return;
-
     const changed = tab.id !== currentTabId;
     currentTabId = tab.id;
     updateHeaderTabInfo(tab);
 
     if (changed) {
-      // Clear staged screenshot & load selection for the newly focused tab
-      clearStagedScreenshot();
       clearStagedSelection(false);
-      closeSecureInputModal(false);
+      await loadCurrentTabSelection();
+    }
+  } catch (_) {}
+}
+
+// ============================================================================
+// Gemini-Style Conversations & Saved Answers Drawer
+// ============================================================================
+
+function applyConversationPayload(res) {
+  if (!res || !res.ok || !res.conversation) return;
+  const prevTokens = currentConversation ? currentConversation.totalTokens : 0;
+
+  activeConvId = res.activeConvId || res.conversation.id;
+  conversationsList = Array.isArray(res.conversations) ? res.conversations : [];
+  currentConversation = res.conversation;
+  isConvRunning = Boolean(res.running);
+  currentRunStartedAt = isConvRunning ? (res.startedAt || currentRunStartedAt || Date.now()) : null;
+  liveStreamingText = res.streamingText || '';
+  liveSteps = Array.isArray(res.steps) ? res.steps : [];
+  pendingGate = res.pendingGate || null;
+  pendingSecureInput = res.pendingSecureInput || null;
+
+  updateTokenDisplay(
+    currentConversation.totalTokens || 0,
+    prevTokens,
+    currentConversation.promptTokens || 0,
+    currentConversation.candidateTokens || 0
+  );
+  renderLiveStepsBar();
+  renderChatStream(true);
+  if (isConvRunning && liveStreamingText) {
+    updateLiveStreamBubble(liveStreamingText);
+  }
+  updateComposerAvailability();
+
+  if (!el.historyDrawerBackdrop.classList.contains('hidden')) {
+    renderDrawerList();
+  }
+}
+
+async function refreshActiveConversation() {
+  try {
+    const res = await chrome.runtime.sendMessage({ type: 'GET_ACTIVE_CONVERSATION' });
+    applyConversationPayload(res);
+  } catch (_) {}
+}
+
+async function createNewConversation() {
+  cancelEditMessageMode();
+  const res = await chrome.runtime.sendMessage({ type: 'CREATE_CONVERSATION' });
+  applyConversationPayload(res);
+  closeDrawer();
+  switchMainTab('chat');
+  el.chatInput.focus();
+  showToast('بدأت محادثة جديدة');
+}
+
+async function switchConversation(convId) {
+  cancelEditMessageMode();
+  const res = await chrome.runtime.sendMessage({ type: 'SWITCH_CONVERSATION', convId });
+  applyConversationPayload(res);
+  closeDrawer();
+  switchMainTab('chat');
+}
+
+function openDrawer(tab = 'chats') {
+  activeDrawerTab = tab;
+  el.drawerTabChats.classList.toggle('active', tab === 'chats');
+  el.drawerTabSaved.classList.toggle('active', tab === 'saved');
+  el.drawerSearchInput.value = '';
+  renderDrawerList();
+  el.historyDrawerBackdrop.classList.remove('hidden');
+  setTimeout(() => el.drawerSearchInput.focus(), 60);
+}
+
+function closeDrawer() {
+  el.historyDrawerBackdrop.classList.add('hidden');
+}
+
+async function loadSavedAnswers() {
+  const data = await chrome.storage.local.get(['nova_saved_items']);
+  savedAnswers = Array.isArray(data.nova_saved_items) ? data.nova_saved_items : [];
+  el.savedCountBadge.textContent = String(savedAnswers.length);
+}
+
+function isMessageStarred(msgId) {
+  return savedAnswers.some((item) => item.msgId === msgId);
+}
+
+async function toggleStarMessage(msg) {
+  const idx = savedAnswers.findIndex((item) => item.msgId === msg.id);
+  if (idx >= 0) {
+    savedAnswers.splice(idx, 1);
+    await chrome.storage.local.set({ nova_saved_items: savedAnswers });
+    el.savedCountBadge.textContent = String(savedAnswers.length);
+    showToast('أُزيل الرد من محفوظاتك');
+    return false;
+  }
+
+  savedAnswers.unshift({
+    id: `sav_${Date.now()}`,
+    msgId: msg.id,
+    convId: activeConvId,
+    convTitle: (currentConversation && currentConversation.title) || 'محادثة Nova',
+    text: msg.text || '',
+    createdAt: Date.now()
+  });
+  await chrome.storage.local.set({ nova_saved_items: savedAnswers });
+  el.savedCountBadge.textContent = String(savedAnswers.length);
+  showToast('تم حفظ الرد في محفوظاتك ⭐', 'success');
+  return true;
+}
+
+function renderDrawerList() {
+  el.drawerListContainer.textContent = '';
+  const query = el.drawerSearchInput.value.trim().toLowerCase();
+
+  if (activeDrawerTab === 'saved') {
+    const filteredSaved = savedAnswers.filter(
+      (s) => !query || s.text.toLowerCase().includes(query) || s.convTitle.toLowerCase().includes(query)
+    );
+    if (filteredSaved.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'drawer-empty';
+      empty.textContent = query ? 'لا توجد نتائج مطابقة.' : 'اضغط نجمة (☆) أعلى أي رد من Nova لحفظه هنا والرجوع إليه لاحقاً.';
+      el.drawerListContainer.appendChild(empty);
+      return;
     }
 
-    await refreshActiveTabSession();
-    await loadCurrentTabSelection();
-  } catch (_) {}
+    for (const item of filteredSaved) {
+      const card = document.createElement('div');
+      card.className = 'saved-card';
+
+      const head = document.createElement('div');
+      head.className = 'saved-card-head';
+
+      const title = document.createElement('span');
+      title.className = 'saved-card-title';
+      title.textContent = item.convTitle;
+
+      const acts = document.createElement('div');
+      acts.style.display = 'inline-flex';
+      acts.style.gap = '4px';
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'conv-act-btn';
+      copyBtn.title = 'نسخ';
+      copyBtn.appendChild(Icons.copy(12));
+      copyBtn.addEventListener('click', async () => {
+        await copyTextSafely(item.text);
+        showToast('تم نسخ الرد المحفوظ', 'success');
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'conv-act-btn del';
+      delBtn.title = 'حذف من المحفوظات';
+      delBtn.appendChild(Icons.trash(12));
+      delBtn.addEventListener('click', async () => {
+        savedAnswers = savedAnswers.filter((s) => s.id !== item.id);
+        await chrome.storage.local.set({ nova_saved_items: savedAnswers });
+        el.savedCountBadge.textContent = String(savedAnswers.length);
+        renderDrawerList();
+        renderChatStream(false);
+      });
+
+      acts.appendChild(copyBtn);
+      acts.appendChild(delBtn);
+      head.appendChild(title);
+      head.appendChild(acts);
+
+      const body = document.createElement('div');
+      body.className = 'saved-card-body';
+      body.textContent = item.text;
+
+      card.appendChild(head);
+      card.appendChild(body);
+      el.drawerListContainer.appendChild(card);
+    }
+    return;
+  }
+
+  // Conversations List
+  const filteredConvs = conversationsList.filter(
+    (c) => !query || c.title.toLowerCase().includes(query) || (c.preview && c.preview.toLowerCase().includes(query))
+  );
+
+  if (filteredConvs.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'drawer-empty';
+    empty.textContent = 'لا توجد محادثات مطابقة.';
+    el.drawerListContainer.appendChild(empty);
+    return;
+  }
+
+  const pinned = filteredConvs.filter((c) => c.pinned);
+  const recent = filteredConvs.filter((c) => !c.pinned);
+
+  const appendGroup = (label, items) => {
+    if (items.length === 0) return;
+    const secLabel = document.createElement('div');
+    secLabel.className = 'drawer-section-label';
+    secLabel.textContent = label;
+    el.drawerListContainer.appendChild(secLabel);
+
+    for (const c of items) {
+      const row = document.createElement('div');
+      row.className = `conv-item${c.id === activeConvId ? ' active' : ''}${c.pinned ? ' pinned' : ''}`;
+
+      const info = document.createElement('div');
+      info.className = 'conv-item-info';
+
+      const t = document.createElement('div');
+      t.className = 'conv-item-title';
+      t.textContent = c.title || 'محادثة جديدة';
+
+      const meta = document.createElement('div');
+      meta.className = 'conv-item-meta';
+      meta.textContent = `${formatRelativeDateArabic(c.updatedAt)} • ${c.messageCount || 0} رسائل`;
+
+      info.appendChild(t);
+      info.appendChild(meta);
+
+      const acts = document.createElement('div');
+      acts.className = 'conv-item-actions';
+
+      const pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = `conv-act-btn${c.pinned ? ' pinned' : ''}`;
+      pinBtn.title = c.pinned ? 'إلغاء تثبيت المحادثة' : 'تثبيت في الأعلى';
+      pinBtn.appendChild(Icons.pin(12, c.pinned));
+      pinBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const res = await chrome.runtime.sendMessage({ type: 'TOGGLE_PIN_CONVERSATION', convId: c.id });
+        applyConversationPayload(res);
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'conv-act-btn del';
+      delBtn.title = 'حذف المحادثة';
+      delBtn.appendChild(Icons.trash(12));
+      delBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const res = await chrome.runtime.sendMessage({ type: 'DELETE_CONVERSATION', convId: c.id });
+        applyConversationPayload(res);
+        showToast('تم حذف المحادثة');
+      });
+
+      acts.appendChild(pinBtn);
+      acts.appendChild(delBtn);
+
+      row.appendChild(info);
+      row.appendChild(acts);
+      row.addEventListener('click', () => switchConversation(c.id));
+      el.drawerListContainer.appendChild(row);
+    }
+  };
+
+  appendGroup('⭐ المثبّتة', pinned);
+  appendGroup(pinned.length > 0 ? 'الأخيرة' : 'محادثاتك', recent);
 }
 
-async function refreshActiveTabSession() {
-  if (typeof currentTabId !== 'number') return;
-  try {
-    const res = await chrome.runtime.sendMessage({
-      type: 'GET_TAB_SESSION',
-      tabId: currentTabId
-    });
-    if (!res || !res.ok) return;
+function exportActiveConversationMarkdown() {
+  const msgs = currentConversation && Array.isArray(currentConversation.messages)
+    ? currentConversation.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
+    : [];
+  if (msgs.length === 0) {
+    showToast('المحادثة فارغة حالياً.', 'error');
+    return;
+  }
 
-    const prevTokens = currentSession ? currentSession.totalTokens : 0;
-    currentSession = res.session;
-    isTabRunning = Boolean(res.running);
-    currentRunStartedAt = isTabRunning ? (res.startedAt || currentRunStartedAt || Date.now()) : null;
-    liveSteps = Array.isArray(res.steps) ? res.steps : [];
-    pendingGate = res.pendingGate || null;
-    pendingSecureInput = res.pendingSecureInput || null;
+  const title = (currentConversation && currentConversation.title) || 'محادثة Nova';
+  const lines = [`# ${title}`, `_تاريخ التصدير: ${new Date().toLocaleString('ar-SA')}_`, ''];
 
-    updateTokenDisplay(
-      currentSession.totalTokens || 0,
-      prevTokens,
-      currentSession.promptTokens || 0,
-      currentSession.candidateTokens || 0
-    );
-    renderLiveStepsBar();
-    renderChatStream(true);
-    updateComposerAvailability();
-  } catch (_) {}
+  for (const m of msgs) {
+    if (m.role === 'user') {
+      lines.push('### 👤 أنت:');
+      if (m.selectedQuote) lines.push(`> ${m.selectedQuote.replace(/\n/g, '\n> ')}\n`);
+      lines.push(m.text || '', '');
+    } else {
+      lines.push(`### ✨ Nova${m.durationMs ? ` (${formatDurationArabic(m.durationMs)})` : ''}:`);
+      lines.push(m.text || '', '', '---', '');
+    }
+  }
+
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const safeName = title.replace(/[^\u0600-\u06FFa-zA-Z0-9_-]+/g, '-').slice(0, 32) || 'chat';
+  a.href = url;
+  a.download = `nova-${safeName}.md`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('تم تصدير المحادثة كملف Markdown', 'success');
 }
+
+// ============================================================================
+// Token Display & Composer Availability
+// ============================================================================
 
 function updateTokenDisplay(totalTokens, prevTokens = 0, promptTokens = 0, candidateTokens = 0) {
   el.tokenCountValue.textContent = Number(totalTokens || 0).toLocaleString('en-US');
   el.tokenCounterPill.title =
-    `إجمالي التوكنز في هذا التبويب: ${Number(totalTokens || 0).toLocaleString('en-US')}\n` +
+    `إجمالي التوكنز في هذه المحادثة: ${Number(totalTokens || 0).toLocaleString('en-US')}\n` +
     `• الإدخال (Prompt): ${Number(promptTokens || 0).toLocaleString('en-US')}\n` +
     `• الإخراج (Output): ${Number(candidateTokens || 0).toLocaleString('en-US')}`;
   if (totalTokens > prevTokens) {
@@ -627,11 +1036,11 @@ function updateTokenDisplay(totalTokens, prevTokens = 0, promptTokens = 0, candi
 }
 
 function updateComposerAvailability() {
-  el.sendMsgBtn.disabled = isTabRunning;
+  el.sendMsgBtn.disabled = isConvRunning;
 }
 
 // ============================================================================
-// Chat Stream Rendering (Messages, Welcome State, Safety Gate, Secure Input)
+// Chat Stream, Live Streaming Bubble, Hover Edit/Copy, Regenerate, & Star
 // ============================================================================
 
 function renderWelcomeState() {
@@ -648,7 +1057,7 @@ function renderWelcomeState() {
 
   const sub = document.createElement('p');
   sub.className = 'welcome-sub';
-  sub.textContent = 'مساعدك الشخصي لتلخيص الصفحات، تحليل الصور، وتعبئة النماذج بذكاء وأمان.';
+  sub.textContent = 'محادثتك مستمرة معك عبر كل المواقع — لخّص، قارن، قص المعادلات، أو عبّئ النماذج بأمان.';
 
   const cards = document.createElement('div');
   cards.className = 'welcome-cards';
@@ -657,9 +1066,15 @@ function renderWelcomeState() {
     {
       icon: Icons.summary(17),
       title: 'لخّص الصفحة الحالية',
-      desc: 'قراءة سريعة وموفّرة للتوكنز في نقاط واضحة',
+      desc: 'بثّ لحظي سريع وموفّر للتوكنز في نقاط واضحة',
       prompt: 'لخّص الصفحة الحالية في نقاط منظمة ومختصرة.',
       mode: 'chat'
+    },
+    {
+      icon: Icons.crop(17),
+      title: 'قص معادلة أو جدول وحلّله',
+      desc: 'حدّد بالماوس مربعاً حول الجزء المطلوب فقط بدقة عالية',
+      action: 'crop'
     },
     {
       icon: Icons.form(17),
@@ -667,12 +1082,6 @@ function renderWelcomeState() {
       desc: 'تعبئة ذكية + نموذج محلي آمن لكلمات المرور',
       prompt: 'افحص النموذج في هذه الصفحة وعبّئه باستخدام بيانات ملفي الشخصي، واستخدم الإدخال الآمن لأي كلمة مرور أو حقل ناقص.',
       mode: 'agent'
-    },
-    {
-      icon: Icons.camera(17),
-      title: 'التقط صورة وحلّلها',
-      desc: 'تصوير الصفحة وإرسالها مباشرة لـ Gemini Vision',
-      action: 'screenshot'
     }
   ];
 
@@ -702,8 +1111,8 @@ function renderWelcomeState() {
     card.appendChild(textCol);
 
     card.addEventListener('click', () => {
-      if (item.action === 'screenshot') {
-        captureTabScreenshot();
+      if (item.action === 'crop') {
+        startAreaCropCapture();
       } else {
         setInteractionMode(item.mode);
         sendMessage(item.prompt);
@@ -720,30 +1129,62 @@ function renderWelcomeState() {
   return wrap;
 }
 
-async function copyTextSafely(text) {
-  const value = String(text || '');
-  if (!value) return false;
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch (_) {
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = value;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove();
-      return ok;
-    } catch (__) {
-      return false;
-    }
+function enterEditMessageMode(msg) {
+  editingMessageState = {
+    messageId: msg.id,
+    selectedQuote: msg.selectedQuote || null,
+    imagePreviews: Array.isArray(msg.imagePreviews) ? msg.imagePreviews : null
+  };
+  el.editModeBanner.classList.remove('hidden');
+  el.chatInput.value = msg.text || '';
+  if (msg.selectedQuote) {
+    setStagedSelection(msg.selectedQuote);
   }
+  autoResizeTextarea();
+  el.chatInput.focus();
+  el.chatInput.setSelectionRange(el.chatInput.value.length, el.chatInput.value.length);
 }
 
-function buildMessageElement(msg) {
+function cancelEditMessageMode() {
+  editingMessageState = null;
+  el.editModeBanner.classList.add('hidden');
+}
+
+async function regenerateFromAssistantMessage(assistantMsg) {
+  if (isConvRunning || !currentConversation || !Array.isArray(currentConversation.messages)) return;
+  const msgs = currentConversation.messages;
+  const aIdx = msgs.findIndex((m) => m.id === assistantMsg.id);
+  if (aIdx <= 0) return;
+
+  let prevUserMsg = null;
+  for (let i = aIdx - 1; i >= 0; i--) {
+    if (msgs[i] && msgs[i].role === 'user') {
+      prevUserMsg = msgs[i];
+      break;
+    }
+  }
+  if (!prevUserMsg) return;
+
+  liveSteps = [{ text: 'جاري إعادة توليد الرد...', stepType: 'info' }];
+  isConvRunning = true;
+  currentRunStartedAt = Date.now();
+  renderLiveStepsBar();
+  updateComposerAvailability();
+
+  await chrome.runtime.sendMessage({
+    type: 'SEND_CHAT_MESSAGE',
+    convId: activeConvId,
+    tabId: currentTabId,
+    text: prevUserMsg.text || '',
+    selectedText: prevUserMsg.selectedQuote || null,
+    images: prevUserMsg.imagePreviews || [],
+    imageThumbnails: prevUserMsg.imagePreviews || [],
+    mode: prevUserMsg.mode || activeMode,
+    editFromMessageId: prevUserMsg.id
+  });
+}
+
+function buildMessageElement(msg, isLatestAssistant = false) {
   if (msg.role === 'divider') {
     const div = document.createElement('div');
     div.className = 'page-divider';
@@ -790,7 +1231,9 @@ function buildMessageElement(msg) {
         const img = document.createElement('img');
         img.className = 'msg-user-img';
         img.src = src;
-        img.alt = `لقطة شاشة ${i + 1}`;
+        img.alt = `صورة مرفقة ${i + 1}`;
+        img.title = 'اضغط لتكبير الصورة';
+        img.addEventListener('click', () => openImageLightbox(src));
         grid.appendChild(img);
       });
       bubble.appendChild(grid);
@@ -806,8 +1249,11 @@ function buildMessageElement(msg) {
     const txt = document.createElement('div');
     txt.textContent = msg.text || '';
     bubble.appendChild(txt);
-
     wrap.appendChild(bubble);
+
+    // Hover Action Bar: Copy + Edit & Resend
+    const hoverBar = document.createElement('div');
+    hoverBar.className = 'msg-user-hover-bar';
 
     const copyTextPayload = (msg.text && msg.text.trim()) ? msg.text : (msg.selectedQuote || '');
     if (copyTextPayload) {
@@ -815,7 +1261,6 @@ function buildMessageElement(msg) {
       userCopyBtn.type = 'button';
       userCopyBtn.className = 'msg-user-copy-btn';
       userCopyBtn.title = 'نسخ رسالتك';
-      userCopyBtn.setAttribute('aria-label', 'نسخ رسالتك');
       userCopyBtn.appendChild(Icons.copy(12));
       const copyLbl = document.createElement('span');
       copyLbl.textContent = 'نسخ';
@@ -830,7 +1275,7 @@ function buildMessageElement(msg) {
         userCopyBtn.textContent = '';
         userCopyBtn.appendChild(Icons.check(12));
         const done = document.createElement('span');
-        done.textContent = 'تم النسخ';
+        done.textContent = 'تم';
         userCopyBtn.appendChild(done);
         resetTimer = setTimeout(() => {
           userCopyBtn.classList.remove('copied');
@@ -841,10 +1286,18 @@ function buildMessageElement(msg) {
           userCopyBtn.appendChild(reset);
         }, 1500);
       });
-
-      wrap.appendChild(userCopyBtn);
+      hoverBar.appendChild(userCopyBtn);
     }
 
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'msg-user-copy-btn';
+    editBtn.title = 'تعديل الرسالة وإعادة الإرسال';
+    editBtn.appendChild(Icons.edit(11));
+    editBtn.addEventListener('click', () => enterEditMessageMode(msg));
+    hoverBar.appendChild(editBtn);
+
+    wrap.appendChild(hoverBar);
     row.appendChild(wrap);
     return row;
   }
@@ -882,6 +1335,37 @@ function buildMessageElement(msg) {
     brand.appendChild(durPill);
   }
 
+  const actionsCluster = document.createElement('div');
+  actionsCluster.className = 'msg-assistant-actions';
+
+  // Star / Save button
+  const starredNow = isMessageStarred(msg.id);
+  const starBtn = document.createElement('button');
+  starBtn.type = 'button';
+  starBtn.className = `msg-icon-action${starredNow ? ' starred' : ''}`;
+  starBtn.title = starredNow ? 'إزالة من المحفوظات' : 'حفظ في مفضّلتي ⭐';
+  starBtn.appendChild(Icons.star(13, starredNow));
+  starBtn.addEventListener('click', async () => {
+    const nowStarred = await toggleStarMessage(msg);
+    starBtn.classList.toggle('starred', nowStarred);
+    starBtn.textContent = '';
+    starBtn.appendChild(Icons.star(13, nowStarred));
+    starBtn.title = nowStarred ? 'إزالة من المحفوظات' : 'حفظ في مفضّلتي ⭐';
+  });
+  actionsCluster.appendChild(starBtn);
+
+  // Regenerate button on latest assistant reply
+  if (isLatestAssistant) {
+    const regenBtn = document.createElement('button');
+    regenBtn.type = 'button';
+    regenBtn.className = 'msg-icon-action';
+    regenBtn.title = 'إعادة توليد الرد';
+    regenBtn.appendChild(Icons.refresh(13));
+    regenBtn.addEventListener('click', () => regenerateFromAssistantMessage(msg));
+    actionsCluster.appendChild(regenBtn);
+  }
+
+  // Copy reply button
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'msg-copy-btn';
@@ -891,27 +1375,27 @@ function buildMessageElement(msg) {
   copyBtn.appendChild(copyTxt);
 
   copyBtn.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(msg.text || '');
-      copyBtn.classList.add('copied');
+    const ok = await copyTextSafely(msg.text || '');
+    if (!ok) return;
+    copyBtn.classList.add('copied');
+    copyBtn.textContent = '';
+    copyBtn.appendChild(Icons.check(12));
+    const done = document.createElement('span');
+    done.textContent = 'تم النسخ';
+    copyBtn.appendChild(done);
+    setTimeout(() => {
+      copyBtn.classList.remove('copied');
       copyBtn.textContent = '';
-      copyBtn.appendChild(Icons.check(12));
-      const done = document.createElement('span');
-      done.textContent = 'تم النسخ';
-      copyBtn.appendChild(done);
-      setTimeout(() => {
-        copyBtn.classList.remove('copied');
-        copyBtn.textContent = '';
-        copyBtn.appendChild(Icons.copy(12));
-        const reset = document.createElement('span');
-        reset.textContent = 'نسخ';
-        copyBtn.appendChild(reset);
-      }, 1500);
-    } catch (_) {}
+      copyBtn.appendChild(Icons.copy(12));
+      const reset = document.createElement('span');
+      reset.textContent = 'نسخ';
+      copyBtn.appendChild(reset);
+    }, 1500);
   });
+  actionsCluster.appendChild(copyBtn);
 
   head.appendChild(brand);
-  head.appendChild(copyBtn);
+  head.appendChild(actionsCluster);
   card.appendChild(head);
 
   if (Array.isArray(msg.stepsSummary) && msg.stepsSummary.length > 0) {
@@ -938,6 +1422,66 @@ function buildMessageElement(msg) {
 
   row.appendChild(card);
   return row;
+}
+
+// Live Streaming Assistant Card Updater (Zero flicker — updates body in place!)
+function updateLiveStreamBubble(partialText) {
+  let streamRow = document.getElementById('liveStreamingRow');
+  if (!partialText) {
+    if (streamRow) streamRow.remove();
+    return;
+  }
+
+  // Remove empty welcome state if present
+  const welcome = el.chatStream.querySelector('.welcome-state');
+  if (welcome) welcome.remove();
+
+  let bodyEl;
+  if (!streamRow) {
+    streamRow = document.createElement('div');
+    streamRow.id = 'liveStreamingRow';
+    streamRow.className = 'msg-row assistant';
+
+    const card = document.createElement('div');
+    card.className = 'msg-card-assistant streaming-card';
+
+    const head = document.createElement('div');
+    head.className = 'msg-assistant-head';
+    const brand = document.createElement('div');
+    brand.className = 'msg-assistant-brand';
+    const dot = document.createElement('span');
+    dot.className = 'msg-assistant-dot';
+    dot.appendChild(Icons.sparkle(11));
+    const lbl = document.createElement('span');
+    lbl.textContent = 'Nova يكتب الآن...';
+    brand.appendChild(dot);
+    brand.appendChild(lbl);
+    head.appendChild(brand);
+
+    bodyEl = document.createElement('div');
+    bodyEl.className = 'md-body';
+    bodyEl.id = 'liveStreamingBody';
+
+    card.appendChild(head);
+    card.appendChild(bodyEl);
+    streamRow.appendChild(card);
+    el.chatStream.appendChild(streamRow);
+  } else {
+    bodyEl = document.getElementById('liveStreamingBody');
+  }
+
+  if (bodyEl) {
+    const nearBottom = el.chatStream.scrollHeight - el.chatStream.scrollTop - el.chatStream.clientHeight < 120;
+    renderSafeMarkdown(bodyEl, partialText, true);
+    if (nearBottom) {
+      el.chatStream.scrollTop = el.chatStream.scrollHeight;
+    }
+  }
+}
+
+function removeLiveStreamBubble() {
+  const existing = document.getElementById('liveStreamingRow');
+  if (existing) existing.remove();
 }
 
 function buildSafetyGateCard(gate) {
@@ -994,7 +1538,7 @@ function buildSafetyGateCard(gate) {
     pendingGate = null;
     await chrome.runtime.sendMessage({
       type: 'RESOLVE_SAFETY_GATE',
-      tabId: currentTabId,
+      convId: activeConvId,
       gateId: gate.gateId,
       approved
     }).catch(() => {});
@@ -1053,7 +1597,7 @@ function buildSecureInputCard(request) {
     pendingSecureInput = null;
     await chrome.runtime.sendMessage({
       type: 'RESOLVE_SECURE_INPUT',
-      tabId: currentTabId,
+      convId: activeConvId,
       requestId: request.requestId,
       submitted: false,
       filledFields: []
@@ -1075,17 +1619,25 @@ function buildSecureInputCard(request) {
 function renderChatStream(scrollToBottom = false) {
   el.chatStream.textContent = '';
 
-  const messages = currentSession && Array.isArray(currentSession.messages)
-    ? currentSession.messages
+  const messages = currentConversation && Array.isArray(currentConversation.messages)
+    ? currentConversation.messages
     : [];
 
-  if (messages.length === 0 && !pendingGate && !pendingSecureInput) {
+  if (messages.length === 0 && !pendingGate && !pendingSecureInput && !liveStreamingText) {
     el.chatStream.appendChild(renderWelcomeState());
     return;
   }
 
+  let lastAssistantId = null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i] && messages[i].role === 'assistant') {
+      lastAssistantId = messages[i].id;
+      break;
+    }
+  }
+
   for (const msg of messages) {
-    el.chatStream.appendChild(buildMessageElement(msg));
+    el.chatStream.appendChild(buildMessageElement(msg, msg.id === lastAssistantId));
   }
 
   if (pendingGate) {
@@ -1096,6 +1648,10 @@ function renderChatStream(scrollToBottom = false) {
     el.chatStream.appendChild(buildSecureInputCard(pendingSecureInput));
   }
 
+  if (isConvRunning && liveStreamingText) {
+    updateLiveStreamBubble(liveStreamingText);
+  }
+
   if (scrollToBottom) {
     requestAnimationFrame(() => {
       el.chatStream.scrollTop = el.chatStream.scrollHeight;
@@ -1103,18 +1659,8 @@ function renderChatStream(scrollToBottom = false) {
   }
 }
 
-function formatDurationArabic(ms) {
-  const totalSec = Math.max(0.1, (Number(ms) || 0) / 1000);
-  if (totalSec < 60) {
-    return `${totalSec.toFixed(1)} ث`;
-  }
-  const mins = Math.floor(totalSec / 60);
-  const remSec = Math.round(totalSec % 60);
-  return `${mins} د ${remSec} ث`;
-}
-
 function updateLiveTimerTick() {
-  if (!isTabRunning || !currentRunStartedAt) {
+  if (!isConvRunning || !currentRunStartedAt) {
     clearInterval(liveTimerInterval);
     liveTimerInterval = null;
     return;
@@ -1124,7 +1670,7 @@ function updateLiveTimerTick() {
 }
 
 function renderLiveStepsBar() {
-  if (!isTabRunning) {
+  if (!isConvRunning) {
     el.liveStepsBar.classList.add('hidden');
     el.liveStepsLog.textContent = '';
     clearInterval(liveTimerInterval);
@@ -1140,7 +1686,9 @@ function renderLiveStepsBar() {
   }
 
   const latest = liveSteps[liveSteps.length - 1];
-  el.liveStepText.textContent = latest ? latest.text : 'جاري التفكير والتحليل...';
+  el.liveStepText.textContent = liveStreamingText
+    ? 'جاري كتابة الرد مباشرة...'
+    : (latest ? latest.text : 'جاري التفكير والتحليل...');
 
   el.liveStepsLog.textContent = '';
   const recentHistory = liveSteps.slice(-5, -1);
@@ -1159,7 +1707,7 @@ function renderLiveStepsBar() {
 }
 
 // ============================================================================
-// Zero-Knowledge Local Secure Input Modal (Side Panel -> Content Script ONLY)
+// Zero-Knowledge Local Secure Input Modal
 // ============================================================================
 
 let activeSecureModalRequest = null;
@@ -1235,22 +1783,22 @@ function openSecureInputModal(request) {
 }
 
 function closeSecureInputModal(wipeOnly = true) {
-  // Wipe all sensitive field values from DOM immediately
   el.secureModalFields.querySelectorAll('input').forEach((inp) => {
     inp.value = '';
   });
   el.secureModalFields.textContent = '';
   el.secureInputModal.classList.add('hidden');
-  if (wipeOnly) {
-    activeSecureModalRequest = null;
-  }
+  if (wipeOnly) activeSecureModalRequest = null;
 }
 
 async function submitSecureInputModal(e) {
   if (e) e.preventDefault();
-  if (!activeSecureModalRequest || typeof currentTabId !== 'number') return;
+  if (!activeSecureModalRequest) return;
 
   const request = activeSecureModalRequest;
+  const targetTab = request.tabId || currentTabId;
+  if (typeof targetTab !== 'number') return;
+
   const inputs = Array.from(el.secureModalFields.querySelectorAll('input'));
   const fieldsPayload = [];
 
@@ -1268,20 +1816,14 @@ async function submitSecureInputModal(e) {
   }
 
   try {
-    // Ensure content script is ready
-    await chrome.runtime.sendMessage({ type: 'ENSURE_CONTENT_SCRIPT', tabId: currentTabId });
-
-    // ZERO-KNOWLEDGE LOCAL FILL: Values travel directly SidePanel -> Content Script, NEVER to background/Gemini!
-    const fillRes = await chrome.tabs.sendMessage(currentTabId, {
+    await chrome.runtime.sendMessage({ type: 'ENSURE_CONTENT_SCRIPT', tabId: targetTab });
+    const fillRes = await chrome.tabs.sendMessage(targetTab, {
       type: 'FILL_SECURE_FIELDS',
       fields: fieldsPayload,
       visualHighlight: currentSettings.visualHighlight !== false
     });
 
-    // Immediately zero out sensitive strings in memory & DOM
-    fieldsPayload.forEach((f) => {
-      f.value = '';
-    });
+    fieldsPayload.forEach((f) => { f.value = ''; });
     closeSecureInputModal(true);
 
     if (!fillRes || !fillRes.ok) {
@@ -1292,10 +1834,9 @@ async function submitSecureInputModal(e) {
     pendingSecureInput = null;
     showToast('تمت تعبئة بياناتك محلياً بأمان بدون إرسالها للسيرفر', 'success');
 
-    // Report ONLY field labels & success status to background.js -> Gemini
     await chrome.runtime.sendMessage({
       type: 'RESOLVE_SECURE_INPUT',
-      tabId: currentTabId,
+      convId: activeConvId,
       requestId: request.requestId,
       submitted: true,
       filledFields: fillRes.filledLabels || []
@@ -1303,15 +1844,13 @@ async function submitSecureInputModal(e) {
 
     renderChatStream(true);
   } catch (_) {
-    fieldsPayload.forEach((f) => {
-      f.value = '';
-    });
+    fieldsPayload.forEach((f) => { f.value = ''; });
     showToast('انقطع الاتصال بالصفحة. تأكد أنها مفتوحة وأعد المحاولة.', 'error');
   }
 }
 
 // ============================================================================
-// Screenshot Capture, Compression & Device Download
+// Images: Full Capture, Area Crop, Paste (Cmd+V), Drag & Drop, & Lightbox Zoom
 // ============================================================================
 
 function compressImageDataUrl(dataUrl, maxWidth, quality) {
@@ -1337,6 +1876,80 @@ function compressImageDataUrl(dataUrl, maxWidth, quality) {
   });
 }
 
+function cropImageDataUrl(fullDataUrl, rect) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scaleX = img.width / Math.max(1, rect.viewportWidth);
+      const scaleY = img.height / Math.max(1, rect.viewportHeight);
+      const sx = Math.max(0, Math.round(rect.x * scaleX));
+      const sy = Math.max(0, Math.round(rect.y * scaleY));
+      const sw = Math.min(img.width - sx, Math.max(16, Math.round(rect.width * scaleX)));
+      const sh = Math.min(img.height - sy, Math.max(16, Math.round(rect.height * scaleY)));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('تعذّر قص الصورة.'));
+    img.src = fullDataUrl;
+  });
+}
+
+async function stageImageDataUrl(rawDataUrl, sourceLabel = 'الصورة') {
+  if (pendingScreenshots.length >= MAX_SCREENSHOTS) {
+    showToast(`وصلت للحد الأقصى (${MAX_SCREENSHOTS} صور للرسالة الواحدة).`, 'error');
+    return;
+  }
+
+  const maxVisionWidth = pendingScreenshots.length < 2 ? 1280 : 1024;
+  const visionQuality = pendingScreenshots.length < 2 ? 0.84 : 0.76;
+  const [vision, thumb] = await Promise.all([
+    compressImageDataUrl(rawDataUrl, maxVisionWidth, visionQuality),
+    compressImageDataUrl(rawDataUrl, 340, 0.65)
+  ]);
+
+  pendingScreenshots.push({
+    id: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    originalDataUrl: rawDataUrl,
+    visionDataUrl: vision.dataUrl,
+    thumbnailDataUrl: thumb.dataUrl,
+    width: vision.width,
+    height: vision.height
+  });
+
+  renderScreenshotGallery();
+  el.chatInput.focus();
+  showToast(`تم إرفاق ${sourceLabel} (${pendingScreenshots.length} / ${MAX_SCREENSHOTS})`, 'success');
+}
+
+function stageImageFile(file) {
+  if (!file || !file.type || !file.type.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (typeof reader.result === 'string') {
+      stageImageDataUrl(reader.result, 'الصورة');
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+function openImageLightbox(src) {
+  if (!src) return;
+  activeLightboxSrc = src;
+  el.lightboxImg.src = src;
+  el.imageLightboxModal.classList.remove('hidden');
+}
+
+function closeImageLightbox() {
+  el.imageLightboxModal.classList.add('hidden');
+  el.lightboxImg.removeAttribute('src');
+  activeLightboxSrc = '';
+}
+
 function renderScreenshotGallery() {
   const count = pendingScreenshots.length;
   el.screenshotGallery.textContent = '';
@@ -1359,7 +1972,9 @@ function renderScreenshotGallery() {
 
     const img = document.createElement('img');
     img.src = shot.thumbnailDataUrl;
-    img.alt = `لقطة شاشة ${index + 1}`;
+    img.alt = `صورة ${index + 1}`;
+    img.title = 'اضغط لتكبير الصورة';
+    img.addEventListener('click', () => openImageLightbox(shot.originalDataUrl || shot.visionDataUrl));
 
     const idxTag = document.createElement('span');
     idxTag.className = 'shot-index-tag';
@@ -1373,14 +1988,18 @@ function renderScreenshotGallery() {
     dlBtn.className = 'shot-mini-btn';
     dlBtn.title = `حفظ الصورة #${index + 1} على الجهاز`;
     dlBtn.appendChild(Icons.download(11));
-    dlBtn.addEventListener('click', () => downloadSingleScreenshot(shot, index + 1));
+    dlBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      downloadDataUrl(shot.originalDataUrl || shot.visionDataUrl, index + 1);
+    });
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'shot-mini-btn del';
     delBtn.title = `حذف الصورة #${index + 1}`;
     delBtn.appendChild(Icons.close(11));
-    delBtn.addEventListener('click', () => {
+    delBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       pendingScreenshots = pendingScreenshots.filter((s) => s.id !== shot.id);
       renderScreenshotGallery();
     });
@@ -1397,7 +2016,6 @@ function renderScreenshotGallery() {
 
 async function captureTabScreenshot() {
   if (typeof currentTabId !== 'number') return;
-
   if (pendingScreenshots.length >= MAX_SCREENSHOTS) {
     showToast(`وصلت للحد الأقصى (${MAX_SCREENSHOTS} صور للرسالة الواحدة).`, 'error');
     return;
@@ -1412,29 +2030,42 @@ async function captureTabScreenshot() {
       showToast((res && res.error) || 'تعذّر التقاط لقطة الشاشة.', 'error');
       return;
     }
-
-    // Fast & crisp Vision compression: 1280px (0.82) for 1-2 shots, 1024px (0.76) for 3-5 shots (~4x faster upload!)
-    const maxVisionWidth = pendingScreenshots.length < 2 ? 1280 : 1024;
-    const visionQuality = pendingScreenshots.length < 2 ? 0.82 : 0.76;
-    const [vision, thumb] = await Promise.all([
-      compressImageDataUrl(res.dataUrl, maxVisionWidth, visionQuality),
-      compressImageDataUrl(res.dataUrl, 340, 0.65)
-    ]);
-
-    pendingScreenshots.push({
-      id: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      originalDataUrl: res.dataUrl,
-      visionDataUrl: vision.dataUrl,
-      thumbnailDataUrl: thumb.dataUrl,
-      width: vision.width,
-      height: vision.height
-    });
-
-    renderScreenshotGallery();
-    el.chatInput.focus();
-    showToast(`تم التقاط الصورة (${pendingScreenshots.length} / ${MAX_SCREENSHOTS})`, 'success');
+    await stageImageDataUrl(res.dataUrl, 'لقطة الشاشة');
   } catch (_) {
     showToast('تعذّر التقاط لقطة الشاشة لهذه الصفحة.', 'error');
+  }
+}
+
+async function startAreaCropCapture() {
+  if (typeof currentTabId !== 'number') return;
+  if (isAreaCropping) {
+    chrome.tabs.sendMessage(currentTabId, { type: 'CANCEL_AREA_CROP' }).catch(() => {});
+    isAreaCropping = false;
+    return;
+  }
+  if (pendingScreenshots.length >= MAX_SCREENSHOTS) {
+    showToast(`وصلت للحد الأقصى (${MAX_SCREENSHOTS} صور للرسالة الواحدة).`, 'error');
+    return;
+  }
+
+  isAreaCropping = true;
+  showToast('اسحب بالماوس داخل الصفحة لتحديد الجزء المطلوب ✂️');
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: 'START_AREA_CROP',
+      tabId: currentTabId
+    });
+    if (!res || res.cancelled) return;
+    if (!res.ok || !res.dataUrl || !res.rect) {
+      showToast((res && res.error) || 'تعذّر قص الجزء المحدد.', 'error');
+      return;
+    }
+    const croppedPng = await cropImageDataUrl(res.dataUrl, res.rect);
+    await stageImageDataUrl(croppedPng, 'الجزء المقصوص');
+  } catch (_) {
+    showToast('تعذّر قص الجزء المحدد من الصفحة.', 'error');
+  } finally {
+    isAreaCropping = false;
   }
 }
 
@@ -1443,16 +2074,96 @@ function clearStagedScreenshot() {
   renderScreenshotGallery();
 }
 
-function downloadSingleScreenshot(shot, indexNum) {
-  if (!shot || !shot.originalDataUrl) return;
+function downloadDataUrl(dataUrl, indexNum = 1) {
+  if (!dataUrl) return;
   const link = document.createElement('a');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  link.href = shot.originalDataUrl;
+  link.href = dataUrl;
   link.download = `nova-screenshot-${indexNum}-${stamp}.png`;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  showToast(`تم حفظ الصورة #${indexNum} على جهازك`, 'success');
+  showToast('تم حفظ الصورة على جهازك', 'success');
+}
+
+// ============================================================================
+// Arabic Voice-to-Text Dictation (Web Speech API — Zero Tokens!)
+// ============================================================================
+
+async function toggleVoiceDictation() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    showToast('متصفحك لا يدعم الإملاء الصوتي المدمج.', 'error');
+    return;
+  }
+
+  if (isRecordingVoice && speechRecognition) {
+    speechRecognition.stop();
+    return;
+  }
+
+  // Ensure microphone permission is granted to extension origin
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((t) => t.stop());
+  } catch (_) {
+    // Chrome Side Panel cannot render native permission bubble until granted once in a standard tab
+    chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel.html?requestMic=1') });
+    showToast('اسمح بالمايكروفون من التبويب الذي فُتح لمرة واحدة فقط.');
+    return;
+  }
+
+  const rec = new SpeechRec();
+  rec.lang = 'ar-SA';
+  rec.interimResults = true;
+  rec.continuous = false;
+  speechRecognition = rec;
+
+  const baseBefore = el.chatInput.value ? `${el.chatInput.value.trim()} ` : '';
+
+  rec.onstart = () => {
+    isRecordingVoice = true;
+    el.voiceMicBtn.classList.add('recording');
+    showToast('🎙️ تكلّم الآن...');
+  };
+
+  rec.onresult = (event) => {
+    let transcript = '';
+    for (let i = 0; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    el.chatInput.value = `${baseBefore}${transcript}`.trimStart();
+    autoResizeTextarea();
+  };
+
+  rec.onerror = (event) => {
+    if (event && event.error === 'not-allowed') {
+      chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel.html?requestMic=1') });
+    }
+  };
+
+  rec.onend = () => {
+    isRecordingVoice = false;
+    el.voiceMicBtn.classList.remove('recording');
+    el.chatInput.focus();
+  };
+
+  rec.start();
+}
+
+function handleOneTimeMicGrantTabIfNeeded() {
+  if (!location.search.includes('requestMic=1')) return false;
+  navigator.mediaDevices
+    .getUserMedia({ audio: true })
+    .then((stream) => {
+      stream.getTracks().forEach((t) => t.stop());
+      showToast('تم تفعيل المايكروفون بنجاح! يمكنك إغلاق هذا التبويب والعودة للوحة Nova.', 'success');
+      setTimeout(() => window.close(), 1200);
+    })
+    .catch(() => {
+      showToast('يرجى السماح بالمايكروفون من شريط عنوان المتصفح بالأعلى.', 'error');
+    });
+  return true;
 }
 
 // ============================================================================
@@ -1487,9 +2198,7 @@ async function loadCurrentTabSelection() {
       type: 'GET_TAB_SELECTION',
       tabId: currentTabId
     });
-    if (res && res.ok && res.text) {
-      setStagedSelection(res.text);
-    }
+    if (res && res.ok && res.text) setStagedSelection(res.text);
   } catch (_) {}
 }
 
@@ -1498,10 +2207,10 @@ async function loadCurrentTabSelection() {
 // ============================================================================
 
 async function sendMessage(overrideText = null) {
-  if (isTabRunning || typeof currentTabId !== 'number') return;
+  if (isConvRunning) return;
 
   const text = (overrideText !== null ? overrideText : el.chatInput.value).trim();
-  const hasImage = pendingScreenshots.length > 0;
+  const hasImage = pendingScreenshots.length > 0 || Boolean(editingMessageState && editingMessageState.imagePreviews);
   const hasSelection = Boolean(pendingSelectionText && pendingSelectionText.length > 2);
 
   if (!text && !hasImage && !hasSelection) return;
@@ -1513,35 +2222,46 @@ async function sendMessage(overrideText = null) {
     return;
   }
 
-  const images = pendingScreenshots.map((s) => s.visionDataUrl);
-  const imageThumbnails = pendingScreenshots.map((s) => s.thumbnailDataUrl);
+  const images = pendingScreenshots.length > 0
+    ? pendingScreenshots.map((s) => s.visionDataUrl)
+    : (editingMessageState && editingMessageState.imagePreviews ? editingMessageState.imagePreviews : []);
+
+  const imageThumbnails = pendingScreenshots.length > 0
+    ? pendingScreenshots.map((s) => s.thumbnailDataUrl)
+    : (editingMessageState && editingMessageState.imagePreviews ? editingMessageState.imagePreviews : []);
+
   const selectedText = hasSelection ? pendingSelectionText : null;
+  const editFromMessageId = editingMessageState ? editingMessageState.messageId : null;
 
   if (overrideText === null) {
     el.chatInput.value = '';
     autoResizeTextarea();
   }
+  cancelEditMessageMode();
   clearStagedScreenshot();
   clearStagedSelection(true);
 
   liveSteps = [{ text: 'جاري الإرسال إلى Nova...', stepType: 'info' }];
-  isTabRunning = true;
+  liveStreamingText = '';
+  isConvRunning = true;
   currentRunStartedAt = Date.now();
   renderLiveStepsBar();
   updateComposerAvailability();
 
   const res = await chrome.runtime.sendMessage({
     type: 'SEND_CHAT_MESSAGE',
+    convId: activeConvId,
     tabId: currentTabId,
     text,
     selectedText,
     images,
     imageThumbnails,
-    mode: activeMode
+    mode: activeMode,
+    editFromMessageId
   });
 
   if (res && !res.ok && res.error) {
-    isTabRunning = false;
+    isConvRunning = false;
     renderLiveStepsBar();
     updateComposerAvailability();
     showToast(res.error, 'error');
@@ -1587,7 +2307,7 @@ function renderQuickPrompts() {
 }
 
 // ============================================================================
-// Profile Management (Single Local Profile + Unlimited Custom Fields)
+// Profile Management
 // ============================================================================
 
 function addCustomFieldRow(key = '', value = '') {
@@ -1657,7 +2377,7 @@ async function saveProfile(e) {
 }
 
 // ============================================================================
-// Settings & Dynamic Key-Based Model Discovery
+// Settings & Plan-Verified Model Discovery
 // ============================================================================
 
 function getActiveModelNameFromForm() {
@@ -1701,7 +2421,6 @@ function populateModelsDropdown(models, preferredModel = '') {
   customOpt.textContent = 'موديل مخصص...';
   el.modelSelect.appendChild(customOpt);
 
-  // Pick preferred model if present, else gemini-2.5-flash, else first available
   const hasPreferred = preferredModel === 'custom' || fetchedModelsCache.some((m) => m.id === preferredModel);
   if (hasPreferred && preferredModel) {
     el.modelSelect.value = preferredModel;
@@ -1778,15 +2497,12 @@ function renderHeaderModelPopover() {
 
     const info = document.createElement('div');
     info.className = 'model-pop-info';
-
     const nameEl = document.createElement('span');
     nameEl.className = 'model-pop-name';
     nameEl.textContent = m.displayName || m.id;
-
     const idEl = document.createElement('span');
     idEl.className = 'model-pop-id';
     idEl.textContent = m.id;
-
     info.appendChild(nameEl);
     info.appendChild(idEl);
     itemBtn.appendChild(info);
@@ -1801,19 +2517,14 @@ function renderHeaderModelPopover() {
     itemBtn.addEventListener('click', () => {
       selectModelDirectlyFromHeader(m.id, m.displayName || m.id);
     });
-
     el.headerModelList.appendChild(itemBtn);
   }
 
-  // If user configured a custom model, show it at the bottom of the quick switcher too
   if (currentSettings.customModel && currentSettings.customModel.trim()) {
     const isCustomActive = activeId === 'custom';
     const customBtn = document.createElement('button');
     customBtn.type = 'button';
     customBtn.className = `model-pop-item${isCustomActive ? ' active' : ''}`;
-    customBtn.setAttribute('role', 'option');
-    customBtn.setAttribute('aria-selected', String(isCustomActive));
-
     const info = document.createElement('div');
     info.className = 'model-pop-info';
     const nameEl = document.createElement('span');
@@ -1825,14 +2536,12 @@ function renderHeaderModelPopover() {
     info.appendChild(nameEl);
     info.appendChild(idEl);
     customBtn.appendChild(info);
-
     if (isCustomActive) {
       const checkWrap = document.createElement('span');
       checkWrap.className = 'model-pop-check';
       checkWrap.appendChild(Icons.check(14));
       customBtn.appendChild(checkWrap);
     }
-
     customBtn.addEventListener('click', () => {
       selectModelDirectlyFromHeader('custom', currentSettings.customModel.trim());
     });
@@ -1854,18 +2563,14 @@ async function fetchModelsForKey(apiKey, { silent = false } = {}) {
   }
 
   try {
-    const res = await chrome.runtime.sendMessage({
-      type: 'FETCH_MODELS',
-      apiKey: key
-    });
-
+    const res = await chrome.runtime.sendMessage({ type: 'FETCH_MODELS', apiKey: key });
     if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
       lastFetchedKey = key;
       const desired = el.modelSelect.value || currentSettings.modelPreset || 'gemini-2.5-flash';
       populateModelsDropdown(res.models, desired);
       if (!silent) {
         el.testStatusMsg.className = 'test-status-msg ok';
-        el.testStatusMsg.textContent = `✓ تم تفعيل ${res.models.length} موديل شغّال في باقتك (استُبعدت المقفلة)`;
+        el.testStatusMsg.textContent = `✓ تم تفعيل ${res.models.length} موديل شغّال في باقتك`;
       }
       return { ok: true, models: res.models };
     }
@@ -1925,6 +2630,8 @@ async function loadSettingsAndPrompts() {
   el.quickAskToggle.checked = currentSettings.quickAskEnabled !== false;
   el.sensitiveKeywordsInput.value = currentSettings.customSensitiveKeywords || '';
 
+  applyAccentTheme(currentSettings.accentTheme || 'cobalt', false);
+
   if (currentSettings.apiKey && currentSettings.apiKey.trim()) {
     lastFetchedKey = currentSettings.apiKey.trim();
     if (
@@ -1935,12 +2642,10 @@ async function loadSettingsAndPrompts() {
     ) {
       populateModelsDropdown(currentSettings.availableModels, currentSettings.modelPreset);
     } else {
-      // Automatically probe & keep ONLY verified working models on this key's plan
       fetchModelsForKey(currentSettings.apiKey.trim(), { silent: true }).then((res) => {
         if (res && res.ok) {
           currentSettings.availableModels = res.models.slice(0, 10);
           currentSettings.modelsVerifiedForPlan = true;
-          // Auto-switch away from any locked limit:0 model (like gemini-4-carbon) to best working model
           const stillValid = currentSettings.modelPreset === 'custom' ||
             currentSettings.availableModels.some((m) => m.id === currentSettings.modelPreset);
           if (!stillValid) {
@@ -1966,13 +2671,10 @@ async function saveSettings(e) {
   e.preventDefault();
   const key = el.apiKeyInput.value.trim();
 
-  // If user entered a new key and hasn't fetched its models yet, fetch before saving
   if (key && (fetchedModelsCache.length === 0 || key !== lastFetchedKey)) {
     await fetchModelsForKey(key, { silent: false });
   }
-  if (!key) {
-    hideModelsSection();
-  }
+  if (!key) hideModelsSection();
 
   currentSettings = {
     ...currentSettings,
@@ -1984,7 +2686,8 @@ async function saveSettings(e) {
     visualHighlight: el.visualHighlightToggle.checked,
     quickAskEnabled: el.quickAskToggle.checked,
     customSensitiveKeywords: el.sensitiveKeywordsInput.value.trim(),
-    interactionMode: activeMode
+    interactionMode: activeMode,
+    accentTheme: document.documentElement.dataset.accent || 'cobalt'
   };
 
   await chrome.storage.local.set({ nova_settings: currentSettings });
@@ -2015,14 +2718,10 @@ async function testApiConnection() {
     }
 
     const model = getActiveModelNameFromForm();
-    const res = await chrome.runtime.sendMessage({
-      type: 'TEST_API_KEY',
-      apiKey,
-      model
-    });
+    const res = await chrome.runtime.sendMessage({ type: 'TEST_API_KEY', apiKey, model });
     if (res && res.ok) {
       el.testStatusMsg.className = 'test-status-msg ok';
-      el.testStatusMsg.textContent = `✓ متصل (${modelsRes.models.length} موديل متاح لحسابك)`;
+      el.testStatusMsg.textContent = `✓ متصل (${modelsRes.models.length} موديل شغّال في باقتك)`;
       showToast(`تم الاتصال بنجاح وجلب ${modelsRes.models.length} موديل`, 'success');
     } else {
       el.testStatusMsg.className = 'test-status-msg err';
@@ -2037,7 +2736,7 @@ async function testApiConnection() {
 }
 
 // ============================================================================
-// Auto-Resize Textarea & Event Wiring
+// Event Wiring
 // ============================================================================
 
 function autoResizeTextarea() {
@@ -2046,7 +2745,7 @@ function autoResizeTextarea() {
 }
 
 function bindEvents() {
-  // Inline Header Model Switcher (switch model right from Chat without opening Settings)
+  // Header Model Switcher
   el.headerModelPill.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleHeaderModelPopover();
@@ -2056,6 +2755,48 @@ function bindEvents() {
     if (!el.headerModelPicker.contains(e.target)) {
       closeHeaderModelPopover();
     }
+  });
+
+  // Gemini-Style Drawer & New Chat & Export & Clear
+  el.openDrawerBtn.addEventListener('click', () => openDrawer('chats'));
+  el.closeDrawerBtn.addEventListener('click', closeDrawer);
+  el.historyDrawerBackdrop.addEventListener('mousedown', (e) => {
+    if (e.target === el.historyDrawerBackdrop) closeDrawer();
+  });
+  el.drawerNewChatBtn.addEventListener('click', createNewConversation);
+  el.newChatBtn.addEventListener('click', createNewConversation);
+  el.exportChatBtn.addEventListener('click', exportActiveConversationMarkdown);
+
+  el.drawerTabChats.addEventListener('click', () => {
+    activeDrawerTab = 'chats';
+    el.drawerTabChats.classList.add('active');
+    el.drawerTabSaved.classList.remove('active');
+    renderDrawerList();
+  });
+
+  el.drawerTabSaved.addEventListener('click', () => {
+    activeDrawerTab = 'saved';
+    el.drawerTabSaved.classList.add('active');
+    el.drawerTabChats.classList.remove('active');
+    renderDrawerList();
+  });
+
+  el.drawerSearchInput.addEventListener('input', renderDrawerList);
+
+  el.clearChatBtn.addEventListener('click', async () => {
+    const res = await chrome.runtime.sendMessage({
+      type: 'CLEAR_CONVERSATION',
+      convId: activeConvId
+    });
+    clearStagedScreenshot();
+    cancelEditMessageMode();
+    pendingGate = null;
+    pendingSecureInput = null;
+    liveSteps = [];
+    liveStreamingText = '';
+    isConvRunning = false;
+    applyConversationPayload(res);
+    showToast('تم تفريغ المحادثة الحالية');
   });
 
   // Navigation tabs
@@ -2072,24 +2813,18 @@ function bindEvents() {
     setTimeout(() => el.apiKeyInput.focus(), 100);
   });
 
-  // Clear current tab chat only
-  el.clearChatBtn.addEventListener('click', async () => {
-    if (typeof currentTabId !== 'number') return;
-    await chrome.runtime.sendMessage({ type: 'CLEAR_TAB_CHAT', tabId: currentTabId });
-    clearStagedScreenshot();
-    pendingGate = null;
-    pendingSecureInput = null;
-    liveSteps = [];
-    isTabRunning = false;
-    await refreshActiveTabSession();
-    showToast('تم مسح محادثة هذا التبويب فقط');
-  });
-
   // Mode Switcher
   el.modeBtnChat.addEventListener('click', () => setInteractionMode('chat', true));
   el.modeBtnAgent.addEventListener('click', () => setInteractionMode('agent', true));
 
-  // Chat Composer
+  // Edit Mode Cancel
+  el.cancelEditBtn.addEventListener('click', () => {
+    cancelEditMessageMode();
+    el.chatInput.value = '';
+    autoResizeTextarea();
+  });
+
+  // Chat Composer + Paste Images (Cmd+V / Ctrl+V) + Drag & Drop Images
   el.chatInput.addEventListener('input', autoResizeTextarea);
   el.chatInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -2099,32 +2834,72 @@ function bindEvents() {
   });
   el.sendMsgBtn.addEventListener('click', () => sendMessage());
 
+  document.addEventListener('paste', (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (file) stageImageFile(file);
+      }
+    }
+  });
+
+  el.panels.chat.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    el.composerDock.classList.add('drag-over');
+  });
+
+  el.panels.chat.addEventListener('dragleave', (e) => {
+    if (!el.panels.chat.contains(e.relatedTarget)) {
+      el.composerDock.classList.remove('drag-over');
+    }
+  });
+
+  el.panels.chat.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.composerDock.classList.remove('drag-over');
+    const files = e.dataTransfer && e.dataTransfer.files;
+    if (!files || files.length === 0) return;
+    Array.from(files).slice(0, MAX_SCREENSHOTS).forEach(stageImageFile);
+  });
+
   // Stop Agent immediately
   el.stopAgentBtn.addEventListener('click', async () => {
-    if (typeof currentTabId !== 'number') return;
-    await chrome.runtime.sendMessage({ type: 'STOP_AGENT', tabId: currentTabId });
-    isTabRunning = false;
+    await chrome.runtime.sendMessage({ type: 'STOP_AGENT', convId: activeConvId });
+    isConvRunning = false;
+    liveStreamingText = '';
     pendingGate = null;
     pendingSecureInput = null;
+    removeLiveStreamBubble();
     closeSecureInputModal(true);
     renderLiveStepsBar();
     updateComposerAvailability();
   });
 
-  // Highlighted selection preview controls
+  // Highlighted selection controls
   el.removeSelectionBtn.addEventListener('click', () => clearStagedSelection(true));
   el.selectionActionChips.forEach((chip) => {
     chip.addEventListener('click', () => {
       const prompt = chip.dataset.selPrompt;
-      if (prompt && pendingSelectionText) {
-        sendMessage(prompt);
-      }
+      if (prompt && pendingSelectionText) sendMessage(prompt);
     });
   });
 
-  // Screenshot buttons
+  // Screenshot, Crop, Voice Mic, & Lightbox
   el.captureScreenshotBtn.addEventListener('click', captureTabScreenshot);
+  el.cropScreenshotBtn.addEventListener('click', startAreaCropCapture);
+  el.voiceMicBtn.addEventListener('click', toggleVoiceDictation);
   el.clearAllScreenshotsBtn.addEventListener('click', clearStagedScreenshot);
+
+  el.closeLightboxBtn.addEventListener('click', closeImageLightbox);
+  el.imageLightboxModal.addEventListener('mousedown', (e) => {
+    if (e.target === el.imageLightboxModal) closeImageLightbox();
+  });
+  el.lightboxDownloadBtn.addEventListener('click', () => {
+    if (activeLightboxSrc) downloadDataUrl(activeLightboxSrc, 1);
+  });
 
   // Add Quick Prompt Modal
   el.addQuickPromptBtn.addEventListener('click', () => {
@@ -2164,7 +2939,13 @@ function bindEvents() {
   el.addCustomFieldBtn.addEventListener('click', () => addCustomFieldRow('', ''));
   el.profileForm.addEventListener('submit', saveProfile);
 
-  // Settings form
+  // Settings form & Accent Themes
+  el.accentSwatches.querySelectorAll('.accent-swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyAccentTheme(btn.dataset.accentChoice, true);
+    });
+  });
+
   el.apiKeyInput.addEventListener('input', () => {
     clearTimeout(keyFetchDebounceTimer);
     const val = el.apiKeyInput.value.trim();
@@ -2208,35 +2989,41 @@ function bindEvents() {
   el.confirmSecureTopBtn.addEventListener('click', () => el.secureInputForm.requestSubmit());
   el.secureInputForm.addEventListener('submit', submitSecureInputModal);
 
-  // Escape key closes open modals & popovers
+  // Global Escape key closes any open overlay cleanly
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeHeaderModelPopover();
-      if (!el.secureInputModal.classList.contains('hidden')) {
+      if (isAreaCropping && typeof currentTabId === 'number') {
+        chrome.tabs.sendMessage(currentTabId, { type: 'CANCEL_AREA_CROP' }).catch(() => {});
+        isAreaCropping = false;
+      } else if (!el.imageLightboxModal.classList.contains('hidden')) {
+        closeImageLightbox();
+      } else if (!el.historyDrawerBackdrop.classList.contains('hidden')) {
+        closeDrawer();
+      } else if (!el.secureInputModal.classList.contains('hidden')) {
         closeSecureInputModal(true);
       } else if (!el.quickPromptModal.classList.contains('hidden')) {
         el.quickPromptModal.classList.add('hidden');
+      } else if (editingMessageState) {
+        cancelEditMessageMode();
       }
     }
   });
 
-  // Browser Tab Listeners for automatic Per-Tab History switching
+  // Keep active tab domain badge updated WITHOUT resetting the ongoing conversation!
   chrome.tabs.onActivated.addListener(() => {
-    syncToActiveTab();
+    syncActiveBrowserTab();
   });
 
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (tabId === currentTabId && (changeInfo.url || changeInfo.status === 'complete')) {
       updateHeaderTabInfo(tab);
-      if (changeInfo.status === 'complete') {
-        refreshActiveTabSession();
-      }
     }
   });
 }
 
 // ============================================================================
-// Bootstrap
+// GitHub Update Checker & Bootstrap
 // ============================================================================
 
 function isNewerSemver(remoteVer, localVer) {
@@ -2253,7 +3040,7 @@ function isNewerSemver(remoteVer, localVer) {
 
 async function checkForGitHubUpdate() {
   try {
-    const localVer = chrome.runtime.getManifest().version || '1.0.0';
+    const localVer = chrome.runtime.getManifest().version || '2.0.0';
     const res = await fetch(`${GITHUB_MANIFEST_RAW}?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
     const remoteManifest = await res.json();
@@ -2266,10 +3053,11 @@ async function checkForGitHubUpdate() {
 }
 
 async function init() {
+  if (handleOneTimeMicGrantTabIfNeeded()) return;
   bindEvents();
   connectBackgroundPort();
-  await Promise.all([loadSettingsAndPrompts(), loadProfile()]);
-  await syncToActiveTab();
+  await Promise.all([loadSettingsAndPrompts(), loadProfile(), loadSavedAnswers()]);
+  await Promise.all([syncActiveBrowserTab(), refreshActiveConversation()]);
   checkForGitHubUpdate();
 }
 
