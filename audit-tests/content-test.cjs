@@ -1,7 +1,7 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const { webcrypto } = require('./helpers.cjs');
 const source = fs.readFileSync('content.js', 'utf8');
-const code = source.slice(source.indexOf('  function isElementVisible'), source.indexOf('  function handleScrollPage'));
+const code = source.slice(source.indexOf('  function isAccessibleDocument'), source.indexOf('  function handleScrollPage'));
 let elements = [], clicks = 0;
 class Element {
   constructor(tag, type = '') { this.tagName = tag.toUpperCase(); this.type = type; this.nodeType = 1; this.attrs = { type }; this.value = ''; this.textContent = ''; this.innerText = ''; this.name = ''; this.id = ''; this.isConnected = true; this.ownerDocument = doc; }

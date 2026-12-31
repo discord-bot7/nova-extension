@@ -25,6 +25,12 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <label><input type="radio" name="color" style="display:none">Red</label></fieldset>
 <div role="listbox"><div role="option" tabindex="0" aria-selected="false" onclick="this.setAttribute('aria-selected','true')">Green</div></div>
 <div class="question"><div class="answer-option" onclick="this.dataset.selected='yes'">Yellow</div></div>
+<div class="question"><div class="option"><input type="radio" name="shade" value="p" style="display:none"><span>Purple</span></div></div>
+<div class="question"><div><input type="radio" name="plain" value="z" style="display:none"><span>Plain answer</span></div></div>
+<div class="question"><div><input type="radio" name="visible" value="v"><span>Visible answer</span></div></div>
+<form id="rerender"><label><input type="radio" name="dynamic" value="a">Dynamic A</label><label><input type="radio" name="dynamic" value="b">Dynamic B</label></form>
+<div class="question"><label><input type="radio" name="reject" value="x" onchange="setTimeout(()=>this.checked=false,20)">Rejected</label></div>
+<iframe id="nested" title="Embedded assessment"></iframe>
 <div draggable="true" id="source">Water</div>
 <div data-dropzone id="destination" aria-label="Liquid" style="width:100px;height:50px">Liquid</div>
 <table><caption>Values</caption><tr><th>Item</th><th>Count</th></tr><tr><td>Apples</td><td>3</td></tr></table>
@@ -34,6 +40,12 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 document.querySelector('#destination').addEventListener('dragover', e => e.preventDefault());
 document.querySelector('#destination').addEventListener('drop', e => { e.preventDefault(); document.body.dataset.dropped = e.dataTransfer.getData('text/plain'); });
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML = '<button type="button">Shadow choice</button>';
+document.querySelector('#nested').srcdoc = '<fieldset><legend>Embedded question</legend><label><input type="radio" name="embedded" value="a">Embedded A</label></fieldset>';
+document.querySelector('#rerender').addEventListener('change', e => {
+  const form = e.currentTarget, value = e.target.value;
+  form.innerHTML = '<label><input type="radio" name="dynamic" value="a">Dynamic A</label><label><input type="radio" name="dynamic" value="b">Dynamic B</label>';
+  form.querySelector('[value="' + value + '"]').checked = true;
+});
 </script></main>`;
 const server = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(fixture); });
 
@@ -95,6 +107,11 @@ server.listen(0, 'localhost', async () => {
     const byLabel = label => { const el = scan.elements.find(e => e.label === label); assert.ok(el, label); return el; };
     const blue = byLabel('Blue'), green = byLabel('Green'), source = byLabel('Water'), target = byLabel('Liquid');
     const yellow = byLabel('Yellow');
+    const purple = byLabel('Purple'), embedded = byLabel('Embedded A'), dynamic = byLabel('Dynamic A'), dynamicB = byLabel('Dynamic B'), rejected = byLabel('Rejected');
+    const plain = byLabel('Plain answer');
+    const visible = byLabel('Visible answer');
+    assert.ok(scan.radioSummary.unanswered >= 4);
+    assert.equal(purple.type, 'radio');
     assert.equal(yellow.type, 'custom-choice');
     byLabel('Shadow choice');
     assert.equal(blue.type, 'radio');
@@ -107,6 +124,16 @@ server.listen(0, 'localhost', async () => {
     assert.equal((await perform('check', blue.id, {}, true)).ok, true);
     assert.equal((await perform('click', green.id)).ok, true);
     assert.equal((await perform('click', yellow.id)).ok, true);
+    assert.equal((await perform('check', purple.id, {}, true)).verified, true);
+    assert.equal((await perform('check', plain.id, {}, true)).verified, true);
+    assert.equal((await perform('check', visible.id, {}, true)).verified, true);
+    assert.equal((await perform('check', embedded.id, {}, true)).verified, true);
+    const pendingB = await send({ type: 'PREPARE_AGENT_ACTION', kind: 'check', id: dynamicB.id });
+    assert.equal(pendingB.ok, true);
+    assert.equal((await perform('check', dynamic.id, {}, true)).verified, true);
+    const rebound = await send({ type: 'EXECUTE_PREPARED_ACTION', token: pendingB.token, value: true, visualHighlight: false });
+    assert.equal(rebound.verified, true, JSON.stringify(rebound));
+    assert.equal((await perform('check', rejected.id, {}, true)).ok, false);
     const page = await send({ type: 'GET_PAGE_CONTENT' });
     assert.equal(page.tables[0].rows[1][1].text, '3');
     assert.ok(page.figures.some(f => f.description === 'Triangle'));

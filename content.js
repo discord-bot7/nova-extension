@@ -605,12 +605,30 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   // 2. Interactive Element Scanner
   // =========================================================================
 
+  function isAccessibleDocument(doc) {
+    try {
+      for (let depth = 0; doc && depth < 12; depth++) {
+        if (doc === document) return true;
+        const frame = doc.defaultView?.frameElement;
+        if (!frame || !frame.isConnected || frame.contentDocument !== doc) return false;
+        doc = frame.ownerDocument;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   function isElementVisible(el) {
     if (!el || el.nodeType !== 1) return false;
     if (el.closest('nova-ui-host')) return false;
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
 
-    const style = window.getComputedStyle(el);
+    const doc = el.ownerDocument;
+    if (doc && doc !== document) {
+      if (!isAccessibleDocument(doc)) return false;
+      const frame = doc.defaultView?.frameElement;
+      if (!frame || !isElementVisible(frame)) return false;
+    }
+    const style = (doc?.defaultView || window).getComputedStyle(el);
     if (
       style.display === 'none' ||
       style.visibility === 'hidden' ||
@@ -625,6 +643,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function resolveElementLabel(el) {
+    const choice = associatedChoice(el);
+    if (choice && el.tagName !== 'LABEL') {
+      const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (text) return text.slice(0, 120);
+    }
     if (['BUTTON', 'A', 'LABEL'].includes(el.tagName)) {
       const ownText = (el.innerText || el.textContent || '').trim();
       if (ownText) return ownText.slice(0, 120);
@@ -647,9 +670,26 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (ariaLabel) return ariaLabel.slice(0, 120);
 
     // 3. Explicit <label for="...">
+    if (el.labels?.length) {
+      const labelText = Array.from(el.labels, label => (label.innerText || label.textContent || '').trim()).filter(Boolean).join(' ');
+      if (labelText) return labelText.slice(0, 120);
+    }
+    if (el.tagName === 'INPUT' && ['radio', 'checkbox'].includes(el.type)) {
+      const next = el.nextElementSibling;
+      const nextText = next && ['SPAN', 'STRONG', 'B', 'P'].includes(next.tagName)
+        ? (next.innerText || next.textContent || '').trim() : '';
+      if (nextText && nextText.length <= 120) return nextText;
+      const parent = el.parentElement;
+      if (parent && ['DIV', 'SPAN', 'LI'].includes(parent.tagName) &&
+        parent.querySelectorAll('input[type="radio"], input[type="checkbox"]').length === 1 &&
+        !parent.querySelector('button, select, textarea, a[href]')) {
+        const text = (parent.innerText || parent.textContent || '').trim();
+        if (text && text.length <= 120) return text;
+      }
+    }
     if (el.id) {
       try {
-        const labelEl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        const labelEl = (el.getRootNode?.() || document).querySelector(`label[for="${CSS.escape(el.id)}"]`);
         if (labelEl) {
           const txt = (labelEl.innerText || labelEl.textContent || '').trim();
           if (txt) return txt.slice(0, 120);
@@ -699,7 +739,29 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
   function associatedChoice(el) {
     const control = el.tagName === 'LABEL' ? el.control : null;
-    return control && control.tagName === 'INPUT' && ['radio', 'checkbox'].includes(control.type) ? control : null;
+    if (control && control.tagName === 'INPUT' && ['radio', 'checkbox'].includes(control.type)) return control;
+    const namedChoice = el.matches?.('.answer-option, .answer-choice, .choice, .option, .radio-option, .radio, [data-option], [role="radio"], [role="checkbox"]');
+    const simpleWrapper = ['DIV', 'SPAN', 'LI'].includes(el.tagName) &&
+      (el.innerText || el.textContent || '').trim().length > 0 &&
+      (el.innerText || el.textContent || '').trim().length <= 160;
+    if (namedChoice || simpleWrapper) {
+      const inputs = el.querySelectorAll('input[type="radio"], input[type="checkbox"]');
+      if (inputs.length === 1 && !isElementVisible(inputs[0]) &&
+        !el.querySelector('button, select, textarea, a[href], input:not([type="radio"]):not([type="checkbox"])')) return inputs[0];
+    }
+    return null;
+  }
+
+  function choiceProxy(input) {
+    if (!['radio', 'checkbox'].includes(input.type)) return null;
+    for (const label of Array.from(input.labels || [])) {
+      if (isElementVisible(label)) return label;
+    }
+    for (let parent = input.parentElement, depth = 0; parent && depth < 4; parent = parent.parentElement, depth++) {
+      if (parent.tagName === 'LABEL' && parent.control === input && isElementVisible(parent)) return parent;
+      if (associatedChoice(parent) === input && isElementVisible(parent)) return parent;
+    }
+    return null;
   }
 
   function isDragSource(el) {
@@ -725,6 +787,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     for (let i = 0; i < roots.length && i < 100; i++) {
       const root = roots[i];
       for (const el of root.querySelectorAll(selector)) {
+        if (el.tagName === 'INPUT' && ['radio', 'checkbox'].includes(el.type) && !isElementVisible(el)) {
+          const proxy = choiceProxy(el);
+          if (proxy) found.add(proxy);
+          continue;
+        }
         if (el.tagName === 'LABEL') {
           const control = associatedChoice(el);
           if (!control || isElementVisible(control)) continue;
@@ -734,6 +801,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       for (const el of root.querySelectorAll('*')) {
         if (++inspected > 12000) break;
         if (el.shadowRoot && !el.closest('nova-ui-host')) roots.push(el.shadowRoot);
+        if (['IFRAME', 'FRAME'].includes(el.tagName) && isElementVisible(el)) {
+          try {
+            const doc = el.contentDocument;
+            if (doc && isAccessibleDocument(doc)) roots.push(doc);
+          } catch (_) {}
+        }
       }
       if (inspected > 12000) break;
     }
@@ -770,7 +843,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       '[data-drop-target]',
       '[aria-dropeffect]',
       '.dropzone, .drop-zone',
-      '.answer-option, .answer-choice, .choice, [data-option], [tabindex="0"][onclick]',
+      '.answer-option, .answer-choice, .choice, .option, .radio-option, .radio, [data-option], [tabindex="0"][onclick]',
       '[contenteditable="true"]'
     ].join(', ');
 
@@ -790,6 +863,33 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const windowSlice = candidates.slice(start, start + pageSize);
     const elements = [];
     const groupCtxCache = new WeakMap();
+    const radioScopes = new Map();
+    const radioGroups = [];
+    const radioGroupFor = el => {
+      const input = associatedChoice(el) || el;
+      const role = el.getAttribute('role');
+      if (input.type !== 'radio' && role !== 'radio' && role !== 'menuitemradio') return null;
+      const scope = input.form || input.getRootNode?.() || document;
+      const name = input.name || el.closest('[role="radiogroup"], fieldset, .q-card, [class*="question" i]') || el.parentElement || el;
+      if (!radioScopes.has(scope)) radioScopes.set(scope, new Map());
+      const groups = radioScopes.get(scope);
+      if (!groups.has(name)) {
+        const group = { id: String(radioGroups.length + 1), options: 0, selected: 0 };
+        groups.set(name, group);
+        radioGroups.push(group);
+      }
+      return groups.get(name);
+    };
+    const groupByElement = new Map();
+    for (const el of candidates) {
+      const group = radioGroupFor(el);
+      if (!group) continue;
+      const input = associatedChoice(el) || el;
+      const selected = typeof input.checked === 'boolean' ? input.checked : el.getAttribute('aria-checked') === 'true';
+      group.options++;
+      if (selected) group.selected++;
+      groupByElement.set(el, group.id);
+    }
 
     const extractGroupContext = (el) => {
       const container = el.closest('fieldset, [role="radiogroup"], [role="group"], .q-card, [class*="question" i]');
@@ -840,6 +940,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       };
 
       if (el.name) entry.name = el.name;
+      if (groupByElement.has(el)) entry.radioGroup = groupByElement.get(el);
       if (isDragSource(el)) entry.canDrag = true;
       if (isDropTarget(el)) entry.canDrop = true;
       if (isCustomChoice(el)) {
@@ -880,6 +981,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       hasMore: nextOffset !== null,
       nextOffset,
       hasPasswordField,
+      radioSummary: { groups: radioGroups.length, unanswered: radioGroups.filter(g => !g.selected).length,
+        unansweredGroups: radioGroups.filter(g => !g.selected).slice(0, 120).map(g => g.id) },
       hasCaptcha: obstacles.hasCaptcha,
       crossOriginIframes: obstacles.crossOriginIframes,
       elements
@@ -888,20 +991,26 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
   function findAgentElement(id) {
     const el = agentElements.get(String(id));
-    return el && el.isConnected && el.ownerDocument === document ? el : null;
+    return el && el.isConnected && isAccessibleDocument(el.ownerDocument) ? el : null;
   }
 
   function actionSnapshot(el, kind) {
     const tag = el.tagName.toLowerCase();
     const type = String(el.type || '').toLowerCase();
-    const form = el.form;
+    const control = associatedChoice(el) || el;
+    const form = control.form;
+    const question = el.closest('fieldset, [role="radiogroup"], .q-card, [class*="question" i]');
+    const prompt = question?.querySelector('legend, .q-prompt, [class*="prompt" i], h3, h4, p');
     return JSON.stringify({
-      url: location.href, tag, type, kind, role: el.getAttribute('role'),
+      url: location.href, documentUrl: el.ownerDocument?.URL || '', tag, type, kind, role: el.getAttribute('role'),
       label: resolveElementLabel(el), href: el.getAttribute('href'),
       text: ['button', 'a', 'label'].includes(tag) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) ||
         ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(el.getAttribute('role'))
         ? (el.innerText || el.textContent || '').slice(0, 120) : '',
       drag: isDragSource(el), drop: isDropTarget(el),
+      choiceIdentity: control.tagName === 'INPUT' && ['radio', 'checkbox'].includes(control.type)
+        ? [control.type, control.name, control.value, control.id] : null,
+      question: (prompt?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 180),
       formAction: form ? form.action : '', formMethod: form ? form.method : '',
       options: tag === 'select' ? Array.from(el.options, o => [o.value, o.text, o.disabled]) : []
     });
@@ -939,7 +1048,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (preparedActions.size >= 100) return { ok: false, error: 'أعد مسح الصفحة.' };
     const token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     const snapshot = actionSnapshot(el, kind);
-    preparedActions.set(token, { el, kind, snapshot, choice: associatedChoice(el), target,
+    const control = associatedChoice(el) || el;
+    const rebind = kind === 'check' && control.tagName === 'INPUT' && control.type === 'radio' && control.name
+      ? { root: control.getRootNode(), doc: control.ownerDocument, form: control.form, name: control.name, value: control.value } : null;
+    preparedActions.set(token, { el, kind, snapshot, choice: associatedChoice(el), rebind, target,
       targetSnapshot: target ? actionSnapshot(target, 'drop') : '', createdAt: Date.now() });
     return { ok: true, token, label: resolveElementLabel(el) || (el.innerText || '').slice(0, 80) || `#${id}`,
       origin: location.origin, kind, targetLabel: target ? resolveElementLabel(target) || `#${targetId}` : '',
@@ -950,6 +1062,22 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   function executePreparedAction({ token, value, visualHighlight }) {
     const prepared = preparedActions.get(token);
     preparedActions.delete(token);
+    // Some frameworks replace radio nodes after every answer. Rebind only to
+    // a unique replacement with the identical approved snapshot in the same form.
+    if (prepared?.rebind && !prepared.el.isConnected && isAccessibleDocument(prepared.rebind.doc)) {
+      const { root, form, name, value: radioValue } = prepared.rebind;
+      if (!root.host || root.host.isConnected) {
+        const matches = Array.from(root.querySelectorAll('input[type="radio"]'))
+          .filter(input => input.name === name && input.value === radioValue && input.form === form);
+        if (matches.length === 1) {
+          const replacement = isElementVisible(matches[0]) ? matches[0] : choiceProxy(matches[0]);
+          if (replacement && validActionTarget(replacement, 'check') && actionSnapshot(replacement, 'check') === prepared.snapshot) {
+            prepared.el = replacement;
+            prepared.choice = associatedChoice(replacement);
+          }
+        }
+      }
+    }
     if (!prepared || Date.now() - prepared.createdAt > 300000 ||
       !validActionTarget(prepared.el, prepared.kind) ||
       associatedChoice(prepared.el) !== prepared.choice ||
@@ -969,7 +1097,13 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         fields: [{ agent_id: id, value, label: resolveElementLabel(el) }], visualHighlight
       });
       if (prepared.kind === 'fill') return handleFillInput({ id, value, visualHighlight });
-      if (prepared.kind === 'check') return handleToggleCheckbox({ id, checked: value === true, visualHighlight });
+      if (prepared.kind === 'check') {
+        const original = associatedChoice(el) || el;
+        const verification = { original, root: original.getRootNode?.() || document,
+          name: original.name || '', value: original.tagName === 'INPUT' ? original.value : null, form: original.form };
+        const result = handleToggleCheckbox({ id, checked: value === true, visualHighlight });
+        return verifyChoiceAfterRender(verification, value === true, result);
+      }
       if (prepared.kind === 'select') return handleSelectOption({ id, valueOrText: value, visualHighlight });
       if (prepared.kind === 'click') return handleClickElement({ id, visualHighlight });
       if (prepared.kind === 'match') return handleMatchElements(el, prepared.target, () =>
@@ -1231,21 +1365,14 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     const choice = associatedChoice(el);
     if (choice) {
-      if (choice.checked !== desired) el.click();
+      if (choice.checked !== desired) {
+        if (el.tagName === 'LABEL') el.click();
+        else choice.click();
+      }
     } else if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
       if (el.checked !== desired) {
-        // Prefer native click so React/Vue handlers trigger naturally, verify afterwards
+        // Native click triggers the site's own input and change handlers.
         el.click();
-        if (el.checked !== desired) {
-          const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'checked');
-          if (desc && typeof desc.set === 'function') {
-            desc.set.call(el, desired);
-          } else {
-            el.checked = desired;
-          }
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-          el.dispatchEvent(new Event('change', { bubbles: true }));
-        }
       }
     } else {
       const currentAria = el.getAttribute('aria-checked') === 'true';
@@ -1258,7 +1385,23 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       showVisualHighlight(el, `${desired ? 'تم التفعيل' : 'تم الإلغاء'} • ${label.slice(0, 22)}`, 'cobalt');
     }
     const actual = choice ? choice.checked : el.tagName === 'INPUT' ? el.checked : el.getAttribute('aria-checked') === 'true';
-    return { ok: actual === desired, id, label, checked: actual };
+    return { ok: actual === desired, id, label, checked: actual,
+      error: actual === desired ? undefined : 'لم يقبل الموقع الاختيار. أعد المسح وتحقق من الخيار.' };
+  }
+
+  async function verifyChoiceAfterRender({ original, root, name, value, form }, desired, result) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    let current = original;
+    if (!current.isConnected && current.tagName === 'INPUT' && name && isAccessibleDocument(current.ownerDocument)) {
+      const matches = Array.from(root.querySelectorAll('input[type="radio"], input[type="checkbox"]'))
+        .filter(input => input.name === name && input.value === value && input.form === form);
+      if (matches.length === 1) current = matches[0];
+    }
+    const actual = typeof current.checked === 'boolean' ? current.checked : current.getAttribute('aria-checked') === 'true';
+    if (!current.isConnected || !isAccessibleDocument(current.ownerDocument) || actual !== desired) {
+      return { ...result, ok: false, error: 'لم يثبت الاختيار بعد تحديث الصفحة. أعد المسح وحاول اختيار الخيار الظاهر مجدداً.' };
+    }
+    return { ...result, ok: true, checked: actual, verified: true };
   }
 
   function handleInspectForSafety({ id }) {
@@ -2774,9 +2917,15 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           sendResponse(prepareAgentAction(message));
           return false;
 
-        case 'EXECUTE_PREPARED_ACTION':
-          sendResponse(executePreparedAction(message));
+        case 'EXECUTE_PREPARED_ACTION': {
+          const result = executePreparedAction(message);
+          if (result && typeof result.then === 'function') {
+            result.then(sendResponse, error => sendResponse({ ok: false, error: error.message || 'تعذّر تنفيذ الاختيار.' }));
+            return true;
+          }
+          sendResponse(result);
           return false;
+        }
 
         case 'DISCARD_PREPARED_ACTION':
           preparedActions.delete(String(message.token || ''));
