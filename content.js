@@ -354,6 +354,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (node.nodeType !== 1) return '';
 
     const tag = node.tagName.toLowerCase();
+    if (node.classList?.contains('am-math') && node.getAttribute('data-tex')) {
+      return ` ${node.getAttribute('data-tex').trim()} `;
+    }
     if (
       tag === 'script' ||
       tag === 'style' ||
@@ -734,10 +737,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   const preparedActions = new Map();
   let discoveredSelectOptions = new WeakSet();
   let selectOptionOwners = new WeakMap();
-  let openedSelectTriggers = new WeakSet();
+  let lastOpenedSelectTrigger = null;
   let selectOpenBaselines = new WeakMap();
   const knownSelectTriggers = new WeakSet();
-  const selectPopupSelector = '[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown, .dropdown-content, .select-menu, .options';
+  const selectPopupSelector = '[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown, .dropdown-content, .select-menu, .options, .mq-cs-list';
   let selectOptionIds = new WeakMap();
   let selectOptionSerial = 0;
   const protectedElements = new WeakSet();
@@ -792,7 +795,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (!row) return '';
     const copy = row.cloneNode(true);
     copy.querySelectorAll('select, input, button, textarea, script, style, [hidden], [aria-hidden="true"], [role="combobox"], .select-trigger, .dropdown-toggle, .select2-selection, .choices__inner, [data-select-trigger]').forEach(n => n.remove());
-    return (copy.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    return serializeMathNode(copy).replace(/\s+/g, ' ').trim().slice(0, 200);
+  }
+
+  function selectOptionText(node) {
+    return serializeMathNode(node).replace(/\s+/g, ' ').trim().replace(/[✓✔]$/, '').trim();
   }
 
   function positionVisualContext(id, figureIndex = -1) {
@@ -822,7 +829,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     positioned.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     const copy = scope.cloneNode(true);
     copy.querySelectorAll('input, textarea, select, button, script, style, [contenteditable], [hidden], [aria-hidden="true"]').forEach(n => n.remove());
-    return { ok: true, figureCount: figures.length, questionText: (copy.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1600) };
+    const heading = target.closest('.question-card, .q-card, fieldset')?.querySelector('.q-text, .q-prompt, legend');
+    const questionText = [heading ? selectOptionText(heading) : '', selectOptionText(copy)].filter(Boolean).join(' ');
+    return { ok: true, figureCount: figures.length, questionText: questionText.slice(0, 1600) };
   }
 
   function isDropTarget(el) {
@@ -876,7 +885,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     preparedActions.clear();
     discoveredSelectOptions = new WeakSet();
     selectOptionOwners = new WeakMap();
-    openedSelectTriggers = new WeakSet();
+    lastOpenedSelectTrigger = null;
     selectOpenBaselines = new WeakMap();
     selectOptionIds = new WeakMap();
 
@@ -961,8 +970,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       if (!container) return '';
       if (groupCtxCache.has(container)) return groupCtxCache.get(container);
 
-      const promptNode =
-        container.querySelector('legend, .q-prompt, [class*="prompt" i], [class*="title" i], h3, h4, p') ||
+        const promptNode =
+        container.querySelector('legend, .q-prompt, .q-text, [class*="prompt" i], [class*="title" i], h3, h4, p') ||
         container;
 
       const tagged = tagLiveVisualFractions(promptNode, null);
@@ -1093,11 +1102,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           .filter(isElementVisible);
         const baseline = selectOpenBaselines.get(trigger);
         const eligible = baseline ? visible.filter(node => !baseline.has(node)) : visible;
-        if (eligible.length === 1 && (trigger.getAttribute('aria-expanded') === 'true' || openedSelectTriggers.has(trigger))) containers = eligible;
+        if (eligible.length === 1 && (trigger.getAttribute('aria-expanded') === 'true' || lastOpenedSelectTrigger === trigger)) containers = eligible;
       }
       observedOpen = containers.length > 0;
       const allNodes = Array.from(new Set(containers.flatMap(container => {
-        const primary = Array.from(container.querySelectorAll('[role="option"], [role="menuitem"], .select-option, .dropdown-item, [data-option], .select2-results__option, .choices__item--choice'));
+        const primary = Array.from(container.querySelectorAll('[role="option"], [role="menuitem"], .select-option, .dropdown-item, [data-option], .select2-results__option, .choices__item--choice, .mq-cs-opt:not(.mq-cs-opt-clear)'));
         return primary.length ? primary : Array.from(container.querySelectorAll(':scope > li, :scope > button, :scope > .option, :scope > [data-value], :scope > div'));
       }))).filter(isElementVisible);
       truncated = allNodes.length > 500;
@@ -1111,7 +1120,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           discoveredSelectOptions.add(node);
         }
         selectOptionOwners.set(node, trigger);
-        return describe(node.innerText || node.textContent, start + i,
+        return describe(selectOptionText(node), start + i,
           Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true'),
           node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-checked') === 'true',
           selectOptionIds.get(node));
@@ -1133,6 +1142,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return JSON.stringify({
       url: location.href, documentUrl: el.ownerDocument?.URL || '', tag, type, kind, role: el.getAttribute('role'),
       label: resolveElementLabel(el), href: el.getAttribute('href'),
+      optionMath: discoveredSelectOptions.has(el) ? selectOptionText(el) : '',
       text: ['button', 'a', 'label'].includes(tag) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || discoveredSelectOptions.has(el) ||
         ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(el.getAttribute('role'))
         ? (el.innerText || el.textContent || '').slice(0, 120) : '',
@@ -1264,8 +1274,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       }
       if (['click', 'pointer'].includes(prepared.kind) && discoveredSelectOptions.has(el)) {
         const owner = prepared.optionOwner;
-        if (owner) openedSelectTriggers.delete(owner);
-        const expected = (el.innerText || el.textContent || '').trim();
+        if (lastOpenedSelectTrigger === owner) lastOpenedSelectTrigger = null;
+        const expected = selectOptionText(el);
         const guard = () => el.isConnected && owner?.isConnected &&
           actionSnapshot(owner, 'selectOwner') === prepared.ownerSnapshot && activeActionGuard();
         const clicked = virtualPointerClick(el, guard);
@@ -1354,7 +1364,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const root = el.getRootNode();
     const baseline = Array.from(root.querySelectorAll(selectPopupSelector)).filter(isElementVisible);
     selectOpenBaselines.set(el, new Set(baseline));
-    openedSelectTriggers.add(el);
+    lastOpenedSelectTrigger = el;
     // Press through the virtual pointer before falling back to click activation.
     const guard = () => validActionTarget(el, 'openSelect') && actionSnapshot(el, 'openSelect') === snapshot;
     if (!virtualPointerClick(el, guard, true)) return { ok: false, error: 'القائمة محجوبة أمام المؤشر.' };
@@ -1370,6 +1380,13 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       return { ok: false, error: 'تغيرت القائمة. أعد المسح.' };
     }
     el.click();
+    // Some menus consume the first click to dismiss a different open menu.
+    if (baseline.length) {
+      await new Promise(resolve => setTimeout(resolve, 180));
+      const state = readSelectOptions('', 0, el);
+      if (state.needsOpen && !state.isOpen && baseline.some(node => !node.isConnected || !isElementVisible(node)) &&
+        validActionTarget(el, 'openSelect') && actionSnapshot(el, 'openSelect') === snapshot) el.click();
+    }
     return { ok: true };
   }
 
@@ -1382,7 +1399,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
   async function verifyCustomSelect(option, owner, expected) {
     await new Promise(resolve => setTimeout(resolve, 100));
-    const displayed = (owner?.innerText || owner?.textContent || '').trim();
+    const displayed = owner ? selectOptionText(owner) : '';
     const verified = Boolean(expected && ((option.isConnected && option.getAttribute('aria-selected') === 'true') ||
       (owner?.isConnected && (displayed.includes(expected) || (owner.tagName === 'INPUT' && owner.value === expected)))));
     return { ok: verified, verified, verificationRequired: !verified,

@@ -36,6 +36,9 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <ul id="popup" role="listbox" hidden><li role="option">Earth</li><li role="option">Venus</li><li role="option">Mars</li></ul>
 <div class="match-row">Match Mars <button type="button" id="plain-trigger">اختر...</button>
 <div class="dropdown-content" id="plain-popup" hidden><div>Earth</div><div>Mars</div></div></div>
+<section class="question-card"><div class="q-text">Match the fractions</div>
+<div class="matching-row"><div class="matching-item">Half</div><div class="mq-cs"><button type="button" class="mq-cs-btn"><span class="mq-cs-value">اختر...</span></button></div></div>
+<div class="matching-row"><div class="matching-item">Three quarters</div><div class="mq-cs"><button type="button" class="mq-cs-btn"><span class="mq-cs-value">اختر...</span></button></div></div></section>
 <div draggable="true" id="source">Water</div>
 <div data-dropzone id="destination" aria-label="Liquid" style="width:100px;height:50px">Liquid</div>
 <table><caption>Values</caption><tr><th>Item</th><th>Count</th></tr><tr><td>Apples</td><td>3</td></tr></table>
@@ -51,6 +54,18 @@ const trigger = document.querySelector('#trigger'), popup = document.querySelect
 const plainTrigger = document.querySelector('#plain-trigger'), plainPopup = document.querySelector('#plain-popup');
 plainTrigger.onclick = () => { plainPopup.hidden = false; };
 plainPopup.onclick = e => { if (e.target !== plainPopup) { plainTrigger.textContent = e.target.textContent; plainPopup.hidden = true; } };
+document.querySelectorAll('.mq-cs-btn').forEach(button => button.onclick = () => {
+  const old = document.querySelector('.mq-cs-list');
+  if (old) { old.remove(); return; }
+  const list = document.createElement('div'); list.className = 'mq-cs-list';
+  list.innerHTML = '<div class="mq-cs-opt mq-cs-opt-clear">إلغاء الاختيار</div>' +
+    '<div class="mq-cs-opt"><span class="am-math" data-tex="&#92;frac{1}{2}"><math><mfrac><mn>١</mn><mn>٢</mn></mfrac></math></span> م</div>' +
+    '<div class="mq-cs-opt"><span class="am-math" data-tex="&#92;frac{3}{4}"><math><mfrac><mn>٣</mn><mn>٤</mn></mfrac></math></span> م</div>';
+  list.querySelectorAll('.mq-cs-opt').forEach(option => option.onclick = () => {
+    button.querySelector('.mq-cs-value').innerHTML = option.innerHTML; list.remove();
+  });
+  document.body.appendChild(list);
+});
 trigger.addEventListener('mousedown', () => { setTimeout(() => { popup.hidden = false; trigger.setAttribute('aria-expanded','true'); }, 30); });
 trigger.addEventListener('click', () => { if (trigger.getAttribute('aria-expanded') === 'true') { popup.hidden = true; trigger.setAttribute('aria-expanded','false'); } });
 popup.addEventListener('click', e => {
@@ -129,6 +144,8 @@ server.listen(0, 'localhost', async () => {
     const native = scan.elements.find(e => e.tag === 'select');
     const custom = scan.elements.find(e => e.tag === 'button' && e.canInspectSelect);
     const plainSelect = scan.elements.find(e => e.label === 'اختر...' && e.canInspectSelect);
+    const portalRows = scan.elements.filter(e => e.canInspectSelect && ['Half', 'Three quarters'].includes(e.matchPrompt));
+    assert.equal(portalRows.length, 2);
     assert.ok(plainSelect, JSON.stringify(scan.elements.filter(e => e.tag === 'button')));
     assert.ok(native && custom);
     assert.match(native.matchPrompt, /Mercury/);
@@ -178,6 +195,13 @@ server.listen(0, 'localhost', async () => {
     const plainOptions = await readOptions(plainSelect.id);
     assert.equal(plainOptions.options[1].text, 'Mars');
     assert.equal((await perform('click', plainOptions.options[1].optionId)).verified, true);
+    assert.equal((await perform('openSelect', portalRows[0].id)).ok, true);
+    assert.equal((await perform('openSelect', portalRows[1].id)).ok, true);
+    assert.equal((await readOptions(portalRows[0].id)).needsOpen, true);
+    const fractions = await readOptions(portalRows[1].id);
+    assert.equal(fractions.options.length, 2);
+    assert.equal(fractions.options[1].text, String.fromCharCode(92) + 'frac{3}{4} م');
+    assert.equal((await perform('click', fractions.options[1].optionId)).verified, true);
     const page = await send({ type: 'GET_PAGE_CONTENT' });
     assert.equal(page.tables.find(t => t.caption === 'Values').rows[1][1].text, '3');
     assert.ok(page.figures.some(f => f.description === 'Triangle'));
