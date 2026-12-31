@@ -1014,6 +1014,19 @@ button, input, textarea, select {
   transform: scale(0.95);
 }
 
+.msg-user-copy-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .msg-user-copy-btn {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
 .msg-user-copy-btn.copied {
   background: var(--emerald-soft);
   border-color: var(--emerald-border);

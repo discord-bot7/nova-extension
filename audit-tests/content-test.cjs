@@ -10,6 +10,7 @@ class Element {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   removeAttribute(k) { delete this.attrs[k]; }
   closest() { return null; }
+  matches() { return false; }
   querySelector() { return null; }
   querySelectorAll() { return []; }
   getBoundingClientRect() { return { width: 100, height: 20 }; }

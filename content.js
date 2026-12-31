@@ -740,6 +740,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let lastOpenedSelectTrigger = null;
   let selectOpenBaselines = new WeakMap();
   const knownSelectTriggers = new WeakSet();
+  const hoverCandidateSelector = '[onmouseenter], [onmouseover], [onpointerenter], [data-hover], [aria-haspopup], .has-submenu, .menu-item, .nav-item, .dropdown';
   const visualQuestionKeys = new WeakMap();
   let visualQuestionSerial = 0;
   const backgroundFigureSelector = '[style*="background" i], [class*="diagram" i], [class*="figure" i], [class*="image" i], [class*="graph" i]';
@@ -803,6 +804,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let selectOptionSerial = 0;
   const protectedElements = new WeakSet();
   let activeActionGuard = null;
+  let virtualHoverTarget = null;
   function verifyActiveAction() {
     if (activeActionGuard && !activeActionGuard()) throw new Error("تغير العنصر أو الصفحة.");
   }
@@ -988,6 +990,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       '[aria-dropeffect]',
       '.dropzone, .drop-zone',
       '.answer-option, .answer-choice, .choice, .option, .radio-option, .radio, [data-option], [tabindex="0"][onclick]',
+      hoverCandidateSelector,
       '[contenteditable="true"]'
     ].join(', ');
 
@@ -1070,7 +1073,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       const type = (el.getAttribute('type') || '').toLowerCase();
       const role = (el.getAttribute('role') || '').toLowerCase();
       const label = resolveElementLabel(el);
-      const text = ['button', 'a', 'label'].includes(tag) || ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(role) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el)
+      const text = ['button', 'a', 'label'].includes(tag) || ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(role) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || el.matches(hoverCandidateSelector)
         ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
       // Existing field values are never sent to the model.
       const value = '';
@@ -1088,6 +1091,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       if (groupByElement.has(el)) entry.radioGroup = groupByElement.get(el);
       if (isDragSource(el)) entry.canDrag = true;
       if (isDropTarget(el)) entry.canDrop = true;
+      if (validActionTarget(el, 'hover')) entry.canHover = true;
       if (isSelectTrigger(el)) entry.canInspectSelect = true;
       if (isSelectTrigger(el)) {
         const prompt = selectContext(el);
@@ -1221,7 +1225,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       url: location.href, documentUrl: el.ownerDocument?.URL || '', tag, type, kind, role: el.getAttribute('role'),
       label: resolveElementLabel(el), href: el.getAttribute('href'),
       optionMath: discoveredSelectOptions.has(el) ? selectOptionText(el) : '',
-      text: ['button', 'a', 'label'].includes(tag) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || discoveredSelectOptions.has(el) ||
+      text: kind === 'hover' || ['button', 'a', 'label'].includes(tag) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || discoveredSelectOptions.has(el) ||
         ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(el.getAttribute('role'))
         ? (el.innerText || el.textContent || '').slice(0, 120) : '',
       drag: isDragSource(el), drop: isDropTarget(el),
@@ -1240,6 +1244,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const tag = el.tagName.toLowerCase();
     const type = String(el.type || '').toLowerCase();
     const role = el.getAttribute('role');
+    if (kind === 'hover') return (validActionTarget(el, 'pointer') ||
+      el.matches(hoverCandidateSelector)) &&
+      !(tag === 'input' && ['password', 'submit', 'image', 'reset'].includes(type)) &&
+      !(tag === 'button' && el.type === 'submit' && el.form);
     if (kind === 'pointer') return (validActionTarget(el, 'click') || validActionTarget(el, 'check') ||
       validActionTarget(el, 'openSelect')) &&
       !(tag === 'button' && el.type === 'submit' && el.form) &&
@@ -1350,6 +1358,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         const result = handleSelectOption({ id, optionIndex: prepared.optionIndex, visualHighlight });
         return verifyNativeSelect(el, prepared.optionIndex, result);
       }
+      if (prepared.kind === 'hover') {
+        const result = virtualPointerHover(el, () => activeActionGuard());
+        return result ? { ok: true, hover: true } : { ok: false, error: 'تعذر الوصول إلى العنصر بالمؤشر.' };
+      }
       if (['click', 'pointer'].includes(prepared.kind) && discoveredSelectOptions.has(el)) {
         const owner = prepared.optionOwner;
         if (lastOpenedSelectTrigger === owner) lastOpenedSelectTrigger = null;
@@ -1393,7 +1405,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
   }
 
-  function virtualPointerClick(el, guard, pressOnly = false) {
+  function virtualPointerHover(el, guard) {
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     if (!guard()) return false;
     const doc = el.ownerDocument, view = doc.defaultView;
@@ -1414,7 +1426,45 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     marker.style.left = x + 'px'; marker.style.top = y + 'px';
     doc.documentElement.appendChild(marker);
     setTimeout(() => marker.remove(), 650);
-    const target = hit;
+    const chain = node => {
+      const result = [];
+      for (let current = node; current?.nodeType === 1; current = current.parentElement || current.getRootNode()?.host) result.push(current);
+      return result;
+    };
+    const old = virtualHoverTarget?.isConnected ? virtualHoverTarget : null;
+    const previous = chain(old), next = chain(hit);
+    const emit = (node, type, related, bubbles = true) => {
+      if (!node) return;
+      const eventView = node.ownerDocument.defaultView;
+      const pointer = type.startsWith('pointer');
+      const EventType = pointer ? eventView.PointerEvent : eventView.MouseEvent;
+      if (!EventType) return;
+      node.dispatchEvent(new EventType(type, { bubbles, cancelable: bubbles, composed: bubbles,
+        view: eventView, relatedTarget: related?.ownerDocument === node.ownerDocument ? related : null,
+        clientX: x, clientY: y, button: 0, buttons: 0,
+        ...(pointer ? { pointerId: 1, pointerType: 'mouse', isPrimary: true } : {}) }));
+    };
+    if (old !== hit) {
+      if (old) {
+        emit(old, 'pointerout', hit); emit(old, 'mouseout', hit);
+        for (const node of previous.filter(n => !next.includes(n))) {
+          emit(node, 'pointerleave', hit, false); emit(node, 'mouseleave', hit, false);
+        }
+      }
+      emit(hit, 'pointerover', old); emit(hit, 'mouseover', old);
+      for (const node of next.filter(n => !previous.includes(n)).reverse()) {
+        emit(node, 'pointerenter', old, false); emit(node, 'mouseenter', old, false);
+      }
+    }
+    virtualHoverTarget = hit;
+    emit(hit, 'pointermove', null); emit(hit, 'mousemove', null);
+    return { target: hit, view, x, y };
+  }
+
+  function virtualPointerClick(el, guard, pressOnly = false) {
+    const hover = virtualPointerHover(el, guard);
+    if (!hover) return false;
+    const { target, view, x, y } = hover;
     const mouse = (type, buttons) => target.dispatchEvent(new view.MouseEvent(type, {
       bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons
     }));
@@ -1422,8 +1472,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y,
       button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true
     }));
-    pointer('pointerover', 0); mouse('mouseover', 0);
-    pointer('pointermove', 0); mouse('mousemove', 0);
     if (!guard()) return false;
     pointer('pointerdown', 1); mouse('mousedown', 1);
     pointer('pointerup', 0); mouse('mouseup', 0);
@@ -1879,6 +1927,16 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let quickAskEnabled = true;
   let currentSelectedText = '';
   let quickAskHistory = [];
+  async function copyQuickAskText(text) {
+    try { await navigator.clipboard.writeText(String(text)); return true; } catch (_) {}
+    const field = document.createElement('textarea');
+    field.value = String(text);
+    field.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
+    document.documentElement.appendChild(field);
+    try { field.select(); return document.execCommand('copy'); }
+    catch (_) { return false; }
+    finally { field.remove(); }
+  }
   let quickAskBusy = false;
 
   async function refreshQuickAskPreference() {
@@ -2300,6 +2358,19 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       background: #EFF6FF;
       border-color: #BFDBFE;
       color: #1D4ED8;
+    }
+
+    .qa-user-copy:focus-visible {
+      outline: 2px solid #2563EB;
+      outline-offset: 2px;
+    }
+
+    @media (hover: none), (pointer: coarse) {
+      .qa-user-copy {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+      }
     }
 
     .qa-user-copy.copied {
@@ -2889,6 +2960,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         uCopy.type = 'button';
         uCopy.className = 'qa-user-copy';
         uCopy.title = 'نسخ رسالتك';
+        uCopy.setAttribute('aria-label', 'نسخ رسالتك');
         uCopy.appendChild(createCopyIcon(11));
         const uLbl = document.createElement('span');
         uLbl.textContent = 'نسخ';
@@ -2896,7 +2968,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
         uCopy.addEventListener('click', async () => {
           try {
-            await navigator.clipboard.writeText(userTextShown);
+            if (!await copyQuickAskText(userTextShown)) return;
             uCopy.classList.add('copied');
             uCopy.textContent = '';
             uCopy.appendChild(createCheckIcon(11));
@@ -2991,7 +3063,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
           copyBtn.addEventListener('click', async () => {
             try {
-              await navigator.clipboard.writeText(res.answer);
+              if (!await copyQuickAskText(res.answer)) return;
               copyBtn.classList.add('copied');
               copyBtn.textContent = '';
               copyBtn.appendChild(createCheckIcon(13));

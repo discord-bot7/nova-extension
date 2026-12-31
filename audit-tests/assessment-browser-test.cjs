@@ -54,6 +54,7 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <table><caption>Values</caption><tr><th>Item</th><th>Count</th></tr><tr><td>Apples</td><td>3</td></tr></table>
 <svg width="100" height="40" role="img" aria-label="Triangle"><path d="M0 40 L50 0 L100 40 Z"/></svg>
 <div id="shadow"></div>
+<div data-hover id="hover-fixture" style="width:120px;height:35px" onmouseenter="this.dataset.entered='yes'" onmouseleave="this.dataset.left='yes'" onclick="this.dataset.clicked='yes'">Hover fixture</div>
 <script>
 document.querySelector('#destination').addEventListener('dragover', e => e.preventDefault());
 document.querySelector('#destination').addEventListener('drop', e => { e.preventDefault(); document.body.dataset.dropped = e.dataTransfer.getData('text/plain'); });
@@ -138,6 +139,22 @@ server.listen(0, 'localhost', async () => {
       }
     };
     await new Promise(resolve => setTimeout(resolve, 1200));
+    const hoverPoint = await evaluate(`(() => {
+      const root = document.createElement('div');
+      root.id = 'hover-copy-test';
+      root.style.cssText = 'position:fixed;top:20px;left:20px;width:350px;z-index:999999';
+      root.appendChild(buildMessageElement({role:'user', text:'Hover test', id:'hover-test'}));
+      document.body.appendChild(root);
+      const bubble = root.querySelector('.msg-bubble-user').getBoundingClientRect();
+      return {x: bubble.left + bubble.width / 2, y: bubble.top + bubble.height / 2};
+    })()`);
+    await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 }, session.sessionId);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('#hover-copy-test .msg-user-copy-btn')).opacity`), '0');
+    await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', ...hoverPoint }, session.sessionId);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('#hover-copy-test .msg-user-copy-btn')).opacity`), '1');
+    await evaluate(`document.querySelector('#hover-copy-test').remove()`);
     await cmd('Target.createTarget', { url });
     await evaluate('new Promise(r => setTimeout(r, 700))');
     const tab = (await evaluate('chrome.tabs.query({})')).find(t => t.url === url);
@@ -206,8 +223,16 @@ server.listen(0, 'localhost', async () => {
       assert.equal(p.ok, true, JSON.stringify(p));
       return send({ type: 'EXECUTE_PREPARED_ACTION', token: p.token, value, visualHighlight: false });
     };
+    const hover = scan.elements.find(e => e.text === 'Hover fixture');
+    assert.ok(hover?.canHover);
+    assert.equal((await perform('hover', hover.id)).hover, true);
+    const hoverState = async () => (await evaluate('chrome.scripting.executeScript({target:{tabId:' + tab.id +
+      '},func:()=>({...document.querySelector("#hover-fixture").dataset})})'))[0].result;
+    assert.equal((await hoverState()).entered, 'yes');
+    assert.equal((await hoverState()).clicked, undefined);
     assert.equal((await perform('check', blue.id, {}, true)).ok, true);
     assert.equal((await perform('pointer', green.id)).ok, true);
+    assert.equal((await hoverState()).left, 'yes');
     assert.equal((await perform('click', yellow.id)).ok, true);
     assert.equal((await perform('check', purple.id, {}, true)).verified, true);
     assert.equal((await perform('check', plain.id, {}, true)).verified, true);

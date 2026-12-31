@@ -1271,6 +1271,7 @@ function buildMessageElement(msg, isLatestAssistant = false) {
       userCopyBtn.type = 'button';
       userCopyBtn.className = 'msg-user-copy-btn';
       userCopyBtn.title = 'نسخ رسالتك';
+      userCopyBtn.setAttribute('aria-label', 'نسخ رسالتك');
       userCopyBtn.appendChild(Icons.copy(12));
       const copyLbl = document.createElement('span');
       copyLbl.textContent = 'نسخ';
@@ -1303,6 +1304,7 @@ function buildMessageElement(msg, isLatestAssistant = false) {
     editBtn.type = 'button';
     editBtn.className = 'msg-user-copy-btn';
     editBtn.title = 'تعديل الرسالة وإعادة الإرسال';
+    editBtn.setAttribute('aria-label', 'تعديل الرسالة وإعادة الإرسال');
     editBtn.appendChild(Icons.edit(11));
     editBtn.addEventListener('click', () => enterEditMessageMode(msg));
     hoverBar.appendChild(editBtn);
