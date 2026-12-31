@@ -13,6 +13,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -98,7 +99,8 @@ class RestrictedRedirect(urllib.request.HTTPRedirectHandler):
 def fetch(url, limit=LIMIT):
     opener = urllib.request.build_opener(RestrictedRedirect())
     req = urllib.request.Request(url, headers={"User-Agent": "Nova-Updater",
-                                                "Accept": "application/vnd.github+json"})
+                                                "Accept": "application/vnd.github+json",
+                                                "Cache-Control": "no-cache"})
     with opener.open(req, timeout=25) as response:
         data = response.read(limit + 1)
     if len(data) > limit:
@@ -108,7 +110,7 @@ def fetch(url, limit=LIMIT):
 
 def remote_tree():
     base = "https://api.github.com/repos/" + REPO
-    commit = json.loads(fetch(base + "/commits/main", 2 * 1024 * 1024))
+    commit = json.loads(fetch(base + "/commits/main?nova=" + str(time.time_ns()), 2 * 1024 * 1024))
     sha = commit.get("sha", "")
     if not SHA.fullmatch(sha):
         raise ValueError("معرّف إصدار غير صالح")
