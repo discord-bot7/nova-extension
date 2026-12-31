@@ -609,6 +609,8 @@ button, input, textarea, select {
   padding: 5px 11px;
   border-radius: 9px;
   text-decoration: none;
+  border: none;
+  cursor: pointer;
   transition: all 160ms var(--ease-spring);
 }
 
@@ -3192,5 +3194,289 @@ button, input, textarea, select {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Keep controls inside the side panel at every viewport width. */
+.app-header, .nav-wrap, .composer-dock {
+  flex-shrink: 0;
+}
+
+.header-right, .brand-info, .brand-title-row, .header-model-picker,
+.active-tab-pill, .tab-domain-text, .quick-prompts-scroll,
+.mode-segmented, .composer-box, .field-group, .toggle-info {
+  min-width: 0;
+}
+
+.header-right > .icon-btn, .header-left > .icon-btn,
+.token-pill, .model-pill-chevron, .nav-tab svg, .mode-opt svg {
+  flex-shrink: 0;
+}
+
+#tokenCountValue {
+  max-width: 8ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brand-info {
+  flex: 1;
+}
+
+.brand-title-row {
+  flex-wrap: nowrap;
+}
+
+.header-model-picker {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.model-pill-btn {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.active-tab-pill {
+  max-width: min(100%, 175px);
+}
+
+.segmented-nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mode-segmented {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.nav-tab, .mode-opt {
+  min-width: 0;
+}
+
+.nav-tab span, .mode-opt span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.custom-field-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+}
+
+.accent-swatches {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.custom-fields-header, .label-row, .api-banner, .update-banner,
+.live-steps-top, .mode-bar, .screenshot-strip-head {
+  flex-wrap: wrap;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible,
+textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+  .app-header {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+    grid-template-areas: "menu mark brand actions" "status status status model";
+    gap: 4px 8px;
+    padding: 9px 10px;
+  }
+
+  .header-right, .brand-info, .brand-title-row {
+    display: contents;
+  }
+
+  .drawer-trigger-btn { grid-area: menu; }
+  .brand-mark { grid-area: mark; }
+  .brand-name { grid-area: brand; }
+  .active-tab-pill { grid-area: status; }
+
+  .header-model-picker {
+    grid-area: model;
+    justify-self: end;
+    position: static;
+  }
+
+  .header-left {
+    grid-area: actions;
+    justify-self: end;
+    gap: 4px;
+  }
+
+  .header-left .token-pill {
+    margin: 0;
+  }
+
+  .header-left .icon-btn, .drawer-trigger-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .model-pill-btn {
+    padding: 4px 8px;
+    max-width: min(100%, 180px);
+  }
+
+  .model-popover {
+    position: absolute;
+    top: calc(100% + 4px);
+    inset-inline: 10px;
+    width: auto;
+    max-height: min(310px, 55vh);
+  }
+
+  .nav-wrap, .composer-dock, .scroll-panel {
+    padding-inline: 10px;
+  }
+
+  .nav-tab {
+    padding: 8px 3px;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .mode-bar {
+    gap: 5px;
+  }
+
+  .mode-segmented {
+    flex: 1 1 190px;
+  }
+
+  .mode-opt {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+
+  .composer-box {
+    gap: 4px;
+  }
+
+  .composer-tools-cluster {
+    gap: 0;
+  }
+
+  .composer-tools-cluster .composer-icon-btn {
+    width: 32px;
+    height: 36px;
+  }
+
+  .section-card {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 340px) {
+  .app-header {
+    column-gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .header-left .icon-btn, .drawer-trigger-btn {
+    width: 30px;
+    height: 32px;
+  }
+
+  .token-pill {
+    padding-inline: 5px;
+    font-size: 10px;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+  }
+
+  .header-right {
+    gap: 5px;
+  }
+
+  .brand-title-row {
+    gap: 4px;
+  }
+
+  .nav-tab, .mode-opt {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .composer-box {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .composer-input {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .composer-send-btn {
+    justify-self: end;
+  }
+
+  .accent-swatches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .custom-field-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .custom-field-row input:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 400px) {
+  .app-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .header-right, .brand-info, .brand-title-row {
+    display: flex;
+  }
+
+  .header-right {
+    flex: none;
+  }
+
+  .header-left {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .header-left .token-pill {
+    margin-inline-end: auto;
+  }
+}
+
+#refreshNovaBtn.spinning svg {
+  animation: spin360 800ms linear infinite;
+}
+
+@media (max-height: 420px) {
+  html, body {
+    height: auto;
+    min-height: 100%;
+    overflow-y: auto;
+  }
+
+  .app-shell {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .chat-stream {
+    min-height: 110px;
+    max-height: 45vh;
   }
 }

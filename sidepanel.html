@@ -52,6 +52,11 @@
       </div>
 
       <div class="header-left">
+        <button type="button" class="icon-btn" id="refreshNovaBtn" title="جلب أحدث نسخة من GitHub" aria-label="تحديث Nova من GitHub">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 7V12H15M4 17V12H9M5.5 9A7 7 0 0 1 18 6L20 9M4 15L6 18A7 7 0 0 0 18.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
         <div class="token-pill" id="tokenCounterPill" title="إجمالي التوكنز المستهلكة في هذه المحادثة">
           <svg class="token-icon" width="12" height="12" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" />
@@ -115,16 +120,10 @@
       <div class="update-banner hidden" id="githubUpdateBanner">
         <div class="update-banner-info">
           <strong id="updateBannerTitle">يتوفر تحديث جديد لـ Nova</strong>
-          <span>حمّل أحدث نسخة للحصول على المزايا والإصلاحات الجديدة.</span>
+          <span>حدّث Nova مباشرة من GitHub.</span>
         </div>
         <div class="update-banner-actions">
-          <a
-            href="https://github.com/discord-bot7/nova-extension/archive/refs/heads/main.zip"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn-update-dl"
-            id="updateDownloadLink"
-          >تحديث</a>
+          <button type="button" class="btn-update-dl" id="updateDownloadLink">تحديث</button>
           <button type="button" class="update-dismiss-btn" id="dismissUpdateBtn" title="إخفاء" aria-label="إخفاء">×</button>
         </div>
       </div>
@@ -633,6 +632,34 @@
           </div>
           <button type="submit" class="btn-primary-full">إضافة الأمر السريع</button>
         </form>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="updaterSetupModal" role="dialog" aria-modal="true" aria-labelledby="updaterSetupTitle">
+      <div class="modal-sheet compact">
+        <div class="modal-top-bar">
+          <button type="button" class="sheet-circle-btn" id="closeUpdaterSetupBtn" aria-label="إغلاق">×</button>
+          <div class="sheet-title-wrap"><span class="sheet-title" id="updaterSetupTitle">إعداد مساعد التحديث</span></div>
+          <div class="sheet-spacer"></div>
+        </div>
+        <div class="modal-body">
+          <p class="sheet-desc">يتطلب تحديث الإضافة المحمّلة يدويًا تثبيت مساعد محلي مرة واحدة على macOS أو Linux. افتح الطرفية داخل مجلد Nova المثبت وشغّل الأمر التالي.</p>
+          <div class="field-group">
+            <label for="updaterBrowser">المتصفح</label>
+            <select id="updaterBrowser">
+              <option value="chrome">Chrome</option>
+              <option value="edge">Edge</option>
+              <option value="brave">Brave</option>
+              <option value="chromium">Chromium</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="updaterSetupCommand">أمر التثبيت</label>
+            <input id="updaterSetupCommand" dir="ltr" readonly />
+          </div>
+          <button type="button" class="btn-primary-full" id="copyUpdaterCommandBtn">نسخ الأمر</button>
+          <p class="sheet-desc">بعد التثبيت اضغط زر التحديث في رأس اللوحة. يجب أن يكون هذا هو مجلد الإضافة المحمّل في المتصفح.</p>
+        </div>
       </div>
     </div>
 

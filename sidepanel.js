@@ -2834,6 +2834,20 @@ function bindEvents() {
   el.dismissUpdateBtn.addEventListener('click', () => {
     el.githubUpdateBanner.classList.add('hidden');
   });
+  document.getElementById('refreshNovaBtn').addEventListener('click', refreshNovaFromGitHub);
+  el.updateDownloadLink.addEventListener('click', refreshNovaFromGitHub);
+  const setupModal = document.getElementById('updaterSetupModal');
+  const browserSelect = document.getElementById('updaterBrowser');
+  browserSelect.addEventListener('change', updateSetupCommand);
+  document.getElementById('closeUpdaterSetupBtn').addEventListener('click', () => {
+    setupModal.classList.add('hidden');
+    document.getElementById('refreshNovaBtn').focus();
+  });
+  document.getElementById('copyUpdaterCommandBtn').addEventListener('click', async () => {
+    const command = document.getElementById('updaterSetupCommand');
+    if (await copyTextSafely(command.value)) showToast('تم نسخ أمر التثبيت', 'success');
+    else { command.focus(); command.select(); }
+  });
 
   el.goToSettingsBtn.addEventListener('click', () => {
     switchMainTab('settings');
@@ -3011,6 +3025,7 @@ function bindEvents() {
   // Global Escape key closes any open overlay cleanly
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      document.getElementById('updaterSetupModal').classList.add('hidden');
       closeHeaderModelPopover();
       if (isAreaCropping && typeof currentTabId === 'number') {
         chrome.tabs.sendMessage(currentTabId, { type: 'CANCEL_AREA_CROP' }).catch(() => {});
@@ -3065,10 +3080,67 @@ async function checkForGitHubUpdate() {
     const remoteManifest = await res.json();
     if (remoteManifest && remoteManifest.version && isNewerSemver(remoteManifest.version, localVer)) {
       el.updateBannerTitle.textContent = `تحديث جديد متاح لـ Nova (v${remoteManifest.version})`;
-      el.updateDownloadLink.href = `https://github.com/${GITHUB_REPO_SLUG}/archive/refs/heads/main.zip`;
       el.githubUpdateBanner.classList.remove('hidden');
     }
   } catch (_) {}
+}
+
+const NOVA_UPDATER_HOST = 'com.nova_extension.updater';
+let novaUpdateInProgress = false;
+
+function updateSetupCommand() {
+  const browser = document.getElementById('updaterBrowser').value;
+  document.getElementById('updaterSetupCommand').value =
+    `python3 nova_updater.py install --browser ${browser} --extension-id ${chrome.runtime.id}`;
+}
+
+function showUpdaterSetup() {
+  updateSetupCommand();
+  document.getElementById('updaterSetupModal').classList.remove('hidden');
+  document.getElementById('closeUpdaterSetupBtn').focus();
+}
+
+async function refreshNovaFromGitHub() {
+  if (novaUpdateInProgress) return;
+  const button = document.getElementById('refreshNovaBtn');
+  novaUpdateInProgress = true;
+  button.disabled = true;
+  button.classList.add('spinning');
+  el.updateDownloadLink.disabled = true;
+  const send = (message) => chrome.runtime.sendNativeMessage(NOVA_UPDATER_HOST, message);
+  try {
+    let result;
+    try {
+      result = await send({ op: 'check' });
+    } catch (_) {
+      showUpdaterSetup();
+      return;
+    }
+    if (!result?.ok) throw new Error(result?.error || 'تعذر فحص التحديث.');
+    if (!result.available) {
+      showToast('لديك أحدث نسخة من GitHub', 'success');
+      el.githubUpdateBanner.classList.add('hidden');
+      return;
+    }
+    if (isConvRunning && !window.confirm('سيعيد التحديث تشغيل الإضافة وقد يوقف الطلب الجاري. هل تتابع؟')) return;
+    const permissions = Array.isArray(result.permissionChanges) && result.permissionChanges.length > 0;
+    if (permissions && !window.confirm('يتضمن التحديث تغييرات في صلاحيات الإضافة. راجع إصدار GitHub قبل الموافقة. هل تتابع؟')) return;
+    const updated = await send({ op: 'update', sha: result.sha, allowPermissionChanges: permissions });
+    if (!updated?.ok) throw new Error(updated?.error || 'تعذر تثبيت التحديث.');
+    if (updated.updated) {
+      showToast('تم التحديث. ستُعاد تهيئة Nova الآن.', 'success');
+      setTimeout(() => chrome.runtime.reload(), 600);
+    } else {
+      showToast('لديك أحدث نسخة من GitHub', 'success');
+    }
+  } catch (error) {
+    showToast(error.message || 'تعذر تحديث Nova.', 'error');
+  } finally {
+    novaUpdateInProgress = false;
+    button.disabled = false;
+    button.classList.remove('spinning');
+    el.updateDownloadLink.disabled = false;
+  }
 }
 
 async function init() {
