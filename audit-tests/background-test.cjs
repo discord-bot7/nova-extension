@@ -44,6 +44,24 @@ const { background } = require('./helpers.cjs');
   assert.equal(captures, 1);
   assert.equal(visionCalls, 1);
   {
+    const send = chrome.tabs.sendMessage;
+    const order = [];
+    chrome.tabs.sendMessage = async (id, msg) => {
+      if (msg.type === 'EXECUTE_PREPARED_ACTION') order.push('open');
+      return send(id, msg);
+    };
+    chrome.tabs.captureVisibleTab = async () => { order.push('capture'); return 'data:image/png;base64,QUJD'; };
+    const visual = ctx.executeAgentTool('c', 1, 'inspect_select_visual', { id: '1', question: 'Read options' }, { apiKey: 'fake' }, run);
+    await waitForGate();
+    assert.deepEqual(order, []);
+    run.resolveGate(true);
+    assert.equal((await visual).description, 'Triangle');
+    assert.deepEqual(order, ['open', 'capture']);
+    assert.equal(visionCalls, 2);
+    chrome.tabs.sendMessage = send;
+    chrome.tabs.captureVisibleTab = async () => { captures++; return 'data:image/png;base64,QUJD'; };
+  }
+  {
     const test = background();
     const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(['https://example.test']), steps: [] };
     let opened = false, executed = [];
@@ -88,6 +106,6 @@ const { background } = require('./helpers.cjs');
   await waitForGate();
   run.resolveGate(true);
   assert.equal((await vision).ok, false);
-  assert.equal(visionCalls, 1);
+  assert.equal(visionCalls, 2);
   console.log('PASS sender isolation, tab binding, approval and private hosts');
 })().catch(e => { console.error(e); process.exitCode = 1; });

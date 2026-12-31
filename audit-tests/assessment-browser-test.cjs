@@ -34,6 +34,8 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <table><tr><td>Match Mercury</td><td><select id="native"><option value="">Choose</option></select></td></tr>
 <tr><td>Match Venus</td><td><button type="button" id="trigger" role="combobox" aria-controls="popup" aria-expanded="false">Choose planet</button></td></tr></table>
 <ul id="popup" role="listbox" hidden><li role="option">Earth</li><li role="option">Venus</li><li role="option">Mars</li></ul>
+<div class="match-row">Match Mars <button type="button" id="plain-trigger">اختر...</button>
+<div class="dropdown-content" id="plain-popup" hidden><div>Earth</div><div>Mars</div></div></div>
 <div draggable="true" id="source">Water</div>
 <div data-dropzone id="destination" aria-label="Liquid" style="width:100px;height:50px">Liquid</div>
 <table><caption>Values</caption><tr><th>Item</th><th>Count</th></tr><tr><td>Apples</td><td>3</td></tr></table>
@@ -46,6 +48,9 @@ document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML = '<butt
 document.querySelector('#nested').srcdoc = '<fieldset><legend>Embedded question</legend><label><input type="radio" name="embedded" value="a">Embedded A</label></fieldset>';
 for (let i = 1; i <= 20; i++) document.querySelector('#native').add(new Option('Planet ' + i, 'duplicate'));
 const trigger = document.querySelector('#trigger'), popup = document.querySelector('#popup');
+const plainTrigger = document.querySelector('#plain-trigger'), plainPopup = document.querySelector('#plain-popup');
+plainTrigger.onclick = () => { plainPopup.hidden = false; };
+plainPopup.onclick = e => { if (e.target !== plainPopup) { plainTrigger.textContent = e.target.textContent; plainPopup.hidden = true; } };
 trigger.addEventListener('mousedown', () => { setTimeout(() => { popup.hidden = false; trigger.setAttribute('aria-expanded','true'); }, 30); });
 trigger.addEventListener('click', () => { if (trigger.getAttribute('aria-expanded') === 'true') { popup.hidden = true; trigger.setAttribute('aria-expanded','false'); } });
 popup.addEventListener('click', e => {
@@ -58,7 +63,7 @@ document.querySelector('#rerender').addEventListener('change', e => {
   form.querySelector('[value="' + value + '"]').checked = true;
 });
 </script></main>`;
-const server = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(fixture); });
+const server = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.end(fixture); });
 
 server.listen(0, 'localhost', async () => {
   const url = 'http://localhost:' + server.address().port + '/';
@@ -123,6 +128,8 @@ server.listen(0, 'localhost', async () => {
     const visible = byLabel('Visible answer');
     const native = scan.elements.find(e => e.tag === 'select');
     const custom = scan.elements.find(e => e.tag === 'button' && e.canInspectSelect);
+    const plainSelect = scan.elements.find(e => e.label === 'اختر...' && e.canInspectSelect);
+    assert.ok(plainSelect, JSON.stringify(scan.elements.filter(e => e.tag === 'button')));
     assert.ok(native && custom);
     assert.match(native.matchPrompt, /Mercury/);
     assert.ok(scan.radioSummary.unanswered >= 4);
@@ -162,6 +169,10 @@ server.listen(0, 'localhost', async () => {
     assert.equal(customOptions.options.length, 3);
     const chosen = await perform('click', customOptions.options[1].optionId);
     assert.equal(chosen.verified, true, JSON.stringify(chosen));
+    assert.equal((await perform('openSelect', plainSelect.id)).ok, true);
+    const plainOptions = await readOptions(plainSelect.id);
+    assert.equal(plainOptions.options[1].text, 'Mars');
+    assert.equal((await perform('click', plainOptions.options[1].optionId)).verified, true);
     const page = await send({ type: 'GET_PAGE_CONTENT' });
     assert.equal(page.tables.find(t => t.caption === 'Values').rows[1][1].text, '3');
     assert.ok(page.figures.some(f => f.description === 'Triangle'));

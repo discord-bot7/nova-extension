@@ -736,6 +736,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let selectOptionOwners = new WeakMap();
   let openedSelectTriggers = new WeakSet();
   let selectOpenBaselines = new WeakMap();
+  const knownSelectTriggers = new WeakSet();
+  const selectPopupSelector = '[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown, .dropdown-content, .select-menu, .options';
   let selectOptionIds = new WeakMap();
   let selectOptionSerial = 0;
   const protectedElements = new WeakSet();
@@ -776,9 +778,13 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function isSelectTrigger(el) {
-    return el.tagName === 'SELECT' || el.getAttribute('role') === 'combobox' ||
+    const found = knownSelectTriggers.has(el) || el.tagName === 'SELECT' || el.getAttribute('role') === 'combobox' ||
       ['listbox', 'menu'].includes(el.getAttribute('aria-haspopup')) ||
+      (el.tagName === 'BUTTON' && /^(اختر|اختيار|choose|select)(\s|[.…]|$)/i.test((el.innerText || el.textContent || '').trim()) &&
+        Boolean(el.closest('tr, [role="row"], fieldset, .match-row, .matching-row, .match-item, [class*="question" i]'))) ||
       Boolean(el.matches?.('.select-trigger, .dropdown-toggle, [data-select-trigger], .select2-selection, .choices__inner'));
+    if (found) knownSelectTriggers.add(el);
+    return found;
   }
 
   function selectContext(el) {
@@ -1041,7 +1047,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (trigger.tagName !== 'SELECT' && trigger.getAttribute('aria-expanded') === 'false') {
       return { ok: true, native: false, options: [], total: 0, nextOffset: null, needsOpen: true, isOpen: false };
     }
-    let options, total, truncated = false;
+    let options, total, truncated = false, observedOpen = false;
     if (trigger.tagName === 'SELECT') {
       total = trigger.options.length;
       options = Array.from(trigger.options).slice(start, start + 100).map((o, i) =>
@@ -1053,15 +1059,16 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         .split(/\s+/).filter(Boolean).map(key => root.getElementById?.(key) || doc.getElementById(key)).filter(Boolean);
       let containers = linked.filter(isElementVisible);
       if (!containers.length) {
-        const visible = Array.from(root.querySelectorAll('[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown'))
+        const visible = Array.from(root.querySelectorAll(selectPopupSelector))
           .filter(isElementVisible);
         const baseline = selectOpenBaselines.get(trigger);
         const eligible = baseline ? visible.filter(node => !baseline.has(node)) : visible;
         if (eligible.length === 1 && (trigger.getAttribute('aria-expanded') === 'true' || openedSelectTriggers.has(trigger))) containers = eligible;
       }
+      observedOpen = containers.length > 0;
       const allNodes = Array.from(new Set(containers.flatMap(container => {
         const primary = Array.from(container.querySelectorAll('[role="option"], [role="menuitem"], .select-option, .dropdown-item, [data-option], .select2-results__option, .choices__item--choice'));
-        return primary.length ? primary : Array.from(container.querySelectorAll(':scope > li, :scope > button'));
+        return primary.length ? primary : Array.from(container.querySelectorAll(':scope > li, :scope > button, :scope > .option, :scope > [data-value], :scope > div'));
       }))).filter(isElementVisible);
       truncated = allNodes.length > 500;
       const nodes = allNodes.slice(0, 500);
@@ -1081,7 +1088,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       });
     }
     return { ok: true, native: trigger.tagName === 'SELECT', options, total, truncated,
-      isOpen: trigger.getAttribute('aria-expanded') === 'true' || openedSelectTriggers.has(trigger),
+      isOpen: trigger.getAttribute('aria-expanded') === 'true' || observedOpen,
       nextOffset: start + 100 < total ? start + 100 : null,
       needsOpen: trigger.tagName !== 'SELECT' && total === 0 };
   }
@@ -1258,7 +1265,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
   async function openSelectTrigger(el, snapshot) {
     const root = el.getRootNode();
-    const baseline = Array.from(root.querySelectorAll('[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown')).filter(isElementVisible);
+    const baseline = Array.from(root.querySelectorAll(selectPopupSelector)).filter(isElementVisible);
     selectOpenBaselines.set(el, new Set(baseline));
     openedSelectTriggers.add(el);
     // Some accessible widgets open on mousedown, including Material UI selects.
