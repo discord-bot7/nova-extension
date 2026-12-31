@@ -142,12 +142,15 @@
             <span class="pulse-ring"></span>
             <span class="live-step-text" id="liveStepText">جاري التفكير...</span>
           </div>
-          <button type="button" class="btn-stop" id="stopAgentBtn">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-              <rect x="5" y="5" width="14" height="14" rx="3" />
-            </svg>
-            <span>إيقاف</span>
-          </button>
+          <div class="live-top-actions">
+            <span class="live-timer-pill" id="liveTimerPill" title="الوقت المستغرق حالياً">⏱ 0.0 ث</span>
+            <button type="button" class="btn-stop" id="stopAgentBtn">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="5" y="5" width="14" height="14" rx="3" />
+              </svg>
+              <span>إيقاف</span>
+            </button>
+          </div>
         </div>
         <div class="live-steps-log" id="liveStepsLog"></div>
       </div>

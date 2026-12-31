@@ -283,6 +283,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     const candidates = rootEl.querySelectorAll('span, div, td, mjx-frac, .frac, .fraction, .mfrac');
     for (const el of candidates) {
+      // Fast pre-filter BEFORE any getComputedStyle / getBoundingClientRect to avoid layout thrashing!
+      const rawChildCount = el.children.length;
+      if (rawChildCount < 2 || rawChildCount > 3) continue;
+      const quickLen = (el.textContent || '').trim().length;
+      if (quickLen === 0 || quickLen > 55) continue;
       if (selection && !selection.containsNode(el, true)) continue;
       if (el.closest('nova-ui-host, math, .katex, mjx-container')) continue;
 
@@ -1607,10 +1612,21 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     .qa-answer-footer {
       display: flex;
       align-items: center;
-      justify-content: flex-end;
+      justify-content: space-between;
       margin-top: 10px;
       padding-top: 8px;
       border-top: 1px solid #F1F5F9;
+    }
+
+    .qa-duration {
+      font-size: 11px;
+      font-weight: 700;
+      color: #64748B;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-variant-numeric: tabular-nums;
     }
 
     .qa-copy-btn {
@@ -2124,6 +2140,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
           const ansFooter = document.createElement('div');
           ansFooter.className = 'qa-answer-footer';
+
+          const durSpan = document.createElement('span');
+          durSpan.className = 'qa-duration';
+          const secs = ((Number(res.durationMs) || 0) / 1000).toFixed(1);
+          durSpan.textContent = `⏱ ${secs} ث`;
+          ansFooter.appendChild(durSpan);
 
           const copyBtn = document.createElement('button');
           copyBtn.type = 'button';

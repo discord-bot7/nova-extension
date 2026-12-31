@@ -782,13 +782,21 @@ function buildSystemInstruction(mode, tabInfo = null) {
 
 function detectMathOrNumericContent(contents) {
   if (!Array.isArray(contents)) return false;
-  const recent = contents.slice(-3);
-  const mathPattern = /[0-9٠-٩+\-−×÷*/=<>≤≥√^|%]|معادل|متباين|ميل|دالة|جدول|نسب|احسب|قيمة|سعر|مجموع|طرح|قسمة/;
-  for (const turn of recent) {
-    if (!turn || !Array.isArray(turn.parts)) continue;
-    for (const p of turn.parts) {
-      if (p && p.inlineData) return true;
-      if (p && typeof p.text === 'string' && mathPattern.test(p.text)) return true;
+  // Inspect ONLY the most recent real user-text turn (ignore tool outputs & URLs so normal chats stay ultra-fast!)
+  let latestUserTurn = null;
+  for (let i = contents.length - 1; i >= 0; i--) {
+    if (isUserTextTurn(contents[i])) {
+      latestUserTurn = contents[i];
+      break;
+    }
+  }
+  if (!latestUserTurn) return false;
+
+  const mathPattern = /[=<>≤≥√^]|معادل|متباين|ميل|دالة|احسب|جذر|كسر|قيمة مطلقة|سعرة|[0-9٠-٩]+\s*[+\-−×÷*/=]\s*[0-9٠-٩]+/;
+  for (const p of latestUserTurn.parts) {
+    if (p && typeof p.text === 'string') {
+      const noUrls = p.text.replace(/https?:\/\/\S+/gi, '');
+      if (mathPattern.test(noUrls)) return true;
     }
   }
   return false;
@@ -796,14 +804,14 @@ function detectMathOrNumericContent(contents) {
 
 function resolveThinkingConfig(model, mode, hasImages = false, needsMathReasoning = false) {
   const lower = String(model || '').toLowerCase();
-  // Keep 0 thinking tokens for casual plain chat, while granting 1024 tokens for math/vision/agent accuracy!
+  // Speed-optimized budgets: 0 for normal chat (~1s), 256 for fast agent steps, 512 for math/vision
   if (lower.startsWith('gemini-2.5-flash')) {
-    if (hasImages || needsMathReasoning) return { thinkingBudget: 1024 };
-    if (mode === 'agent') return { thinkingBudget: 512 };
+    if (hasImages || needsMathReasoning) return { thinkingBudget: 512 };
+    if (mode === 'agent') return { thinkingBudget: 256 };
     return { thinkingBudget: 0 };
   }
   if (lower.startsWith('gemini-2.5-pro')) {
-    return { thinkingBudget: hasImages || needsMathReasoning || mode === 'agent' ? 1536 : 512 };
+    return { thinkingBudget: hasImages || needsMathReasoning ? 1024 : 512 };
   }
   return null;
 }
@@ -1243,7 +1251,7 @@ async function executeAgentTool(tabId, toolName, args, settings, runState) {
       });
 
       // Check if clicking triggered a navigation and wait for DOM to settle
-      await delay(450, signal);
+      await delay(200, signal);
       try {
         const tabAfter = await chrome.tabs.get(tabId);
         if (tabAfter && tabAfter.status === 'loading') {
@@ -1366,9 +1374,11 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
 
   const activeMode = mode === 'agent' ? 'agent' : 'chat';
   const model = resolveModelName(settings);
+  const startedAt = Date.now();
   const runState = {
     abortController: new AbortController(),
     running: true,
+    startedAt,
     steps: [],
     pendingGate: null,
     pendingSecureInput: null,
@@ -1377,7 +1387,7 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
   };
   activeTabRuns.set(tabId, runState);
 
-  broadcastToSidePanels({ type: 'AGENT_STATUS', tabId, running: true });
+  broadcastToSidePanels({ type: 'AGENT_STATUS', tabId, running: true, startedAt });
 
   const session = await getTabSession(tabId);
   let activeTabInfo = { title: '', url: session.lastUrl || '' };
@@ -1660,6 +1670,7 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
       text: finalReplyText,
       stepsSummary: runState.steps.filter((s) => s.stepType === 'success' || s.stepType === 'warning').map((s) => s.text),
       model,
+      durationMs: Math.max(100, Date.now() - runState.startedAt),
       timestamp: Date.now()
     });
     await saveTabSession(tabId, session);
@@ -1744,6 +1755,7 @@ async function handleQuickAskQuery(tabId, { prompt, selectedText, history }) {
 
   contents.push({ role: 'user', parts: [{ text: userText }] });
 
+  const qaStart = Date.now();
   try {
     const res = await callGeminiApi({
       apiKey: settings.apiKey.trim(),
@@ -1768,7 +1780,8 @@ async function handleQuickAskQuery(tabId, { prompt, selectedText, history }) {
     return {
       ok: true,
       answer: answer || 'لم يتم توليد إجابة.',
-      model
+      model,
+      durationMs: Math.max(100, Date.now() - qaStart)
     };
   } catch (err) {
     if (err && err.name === 'AbortError') {
@@ -2019,6 +2032,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             lastUrl: session.lastUrl
           },
           running: Boolean(run && run.running),
+          startedAt: run ? run.startedAt : null,
           steps: run ? run.steps : [],
           pendingGate: run ? run.pendingGate : null,
           pendingSecureInput: run ? run.pendingSecureInput : null

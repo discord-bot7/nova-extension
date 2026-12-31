@@ -74,6 +74,8 @@ let customQuickPrompts = [];
 let activeMode = 'chat'; // 'chat' | 'agent'
 let currentSession = null;
 let isTabRunning = false;
+let currentRunStartedAt = null;
+let liveTimerInterval = null;
 let liveSteps = [];
 let pendingGate = null;
 let pendingSecureInput = null;
@@ -126,6 +128,7 @@ const el = {
 
   liveStepsBar: document.getElementById('liveStepsBar'),
   liveStepText: document.getElementById('liveStepText'),
+  liveTimerPill: document.getElementById('liveTimerPill'),
   liveStepsLog: document.getElementById('liveStepsLog'),
   stopAgentBtn: document.getElementById('stopAgentBtn'),
 
@@ -434,6 +437,7 @@ function connectBackgroundPort() {
 
       case 'AGENT_STATUS':
         isTabRunning = Boolean(msg.running);
+        currentRunStartedAt = isTabRunning ? (msg.startedAt || Date.now()) : null;
         if (!isTabRunning) {
           pendingGate = null;
           pendingSecureInput = null;
@@ -591,6 +595,7 @@ async function refreshActiveTabSession() {
     const prevTokens = currentSession ? currentSession.totalTokens : 0;
     currentSession = res.session;
     isTabRunning = Boolean(res.running);
+    currentRunStartedAt = isTabRunning ? (res.startedAt || currentRunStartedAt || Date.now()) : null;
     liveSteps = Array.isArray(res.steps) ? res.steps : [];
     pendingGate = res.pendingGate || null;
     pendingSecureInput = res.pendingSecureInput || null;
@@ -799,6 +804,14 @@ function buildMessageElement(msg) {
   brandLabel.textContent = 'Nova';
   brand.appendChild(dot);
   brand.appendChild(brandLabel);
+
+  if (typeof msg.durationMs === 'number' && msg.durationMs > 0) {
+    const durPill = document.createElement('span');
+    durPill.className = 'msg-duration-pill';
+    durPill.textContent = `⏱ ${formatDurationArabic(msg.durationMs)}`;
+    durPill.title = 'الوقت المستغرق لتوليد الرد';
+    brand.appendChild(durPill);
+  }
 
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
@@ -1021,14 +1034,42 @@ function renderChatStream(scrollToBottom = false) {
   }
 }
 
+function formatDurationArabic(ms) {
+  const totalSec = Math.max(0.1, (Number(ms) || 0) / 1000);
+  if (totalSec < 60) {
+    return `${totalSec.toFixed(1)} ث`;
+  }
+  const mins = Math.floor(totalSec / 60);
+  const remSec = Math.round(totalSec % 60);
+  return `${mins} د ${remSec} ث`;
+}
+
+function updateLiveTimerTick() {
+  if (!isTabRunning || !currentRunStartedAt) {
+    clearInterval(liveTimerInterval);
+    liveTimerInterval = null;
+    return;
+  }
+  const elapsed = Math.max(0, Date.now() - currentRunStartedAt);
+  el.liveTimerPill.textContent = `⏱ ${formatDurationArabic(elapsed)}`;
+}
+
 function renderLiveStepsBar() {
   if (!isTabRunning) {
     el.liveStepsBar.classList.add('hidden');
     el.liveStepsLog.textContent = '';
+    clearInterval(liveTimerInterval);
+    liveTimerInterval = null;
     return;
   }
 
   el.liveStepsBar.classList.remove('hidden');
+  if (!currentRunStartedAt) currentRunStartedAt = Date.now();
+  updateLiveTimerTick();
+  if (!liveTimerInterval) {
+    liveTimerInterval = setInterval(updateLiveTimerTick, 100);
+  }
+
   const latest = liveSteps[liveSteps.length - 1];
   el.liveStepText.textContent = latest ? latest.text : 'جاري التفكير والتحليل...';
 
@@ -1303,9 +1344,9 @@ async function captureTabScreenshot() {
       return;
     }
 
-    // Adaptive high-clarity Vision compression: 1920px (0.92) for 1-2 shots so fine number-line ticks & Arabic digits are razor-sharp, 1440px (0.86) for 3-5 shots
-    const maxVisionWidth = pendingScreenshots.length < 2 ? 1920 : 1440;
-    const visionQuality = pendingScreenshots.length < 2 ? 0.92 : 0.86;
+    // Fast & crisp Vision compression: 1280px (0.82) for 1-2 shots, 1024px (0.76) for 3-5 shots (~4x faster upload!)
+    const maxVisionWidth = pendingScreenshots.length < 2 ? 1280 : 1024;
+    const visionQuality = pendingScreenshots.length < 2 ? 0.82 : 0.76;
     const [vision, thumb] = await Promise.all([
       compressImageDataUrl(res.dataUrl, maxVisionWidth, visionQuality),
       compressImageDataUrl(res.dataUrl, 340, 0.65)
@@ -1416,6 +1457,7 @@ async function sendMessage(overrideText = null) {
 
   liveSteps = [{ text: 'جاري الإرسال إلى Nova...', stepType: 'info' }];
   isTabRunning = true;
+  currentRunStartedAt = Date.now();
   renderLiveStepsBar();
   updateComposerAvailability();
 
