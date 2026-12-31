@@ -30,6 +30,15 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <div class="question"><div><input type="radio" name="visible" value="v"><span>Visible answer</span></div></div>
 <form id="rerender"><label><input type="radio" name="dynamic" value="a">Dynamic A</label><label><input type="radio" name="dynamic" value="b">Dynamic B</label></form>
 <div class="question"><label><input type="radio" name="reject" value="x" onchange="setTimeout(()=>this.checked=false,20)">Rejected</label></div>
+<section class="question-card"><div class="q-text">Read the chart</div>
+<svg width="160" height="90" role="img" aria-label="Chart"><path d="M0 80 L80 20 L160 60"/></svg>
+<label><input type="radio" name="chart">Chart A</label><label><input type="radio" name="chart">Chart B</label></section>
+<section class="question-card"><div class="q-text">Read the map</div>
+<div class="diagram" style="width:90px;height:60px;background-image:url(data:image/png;base64,QUJD)"></div>
+<label><input type="radio" name="map">Map answer</label></section>
+<section class="question-card"><div class="q-text">Pick the shape</div>
+<label><input type="radio" name="shape"><svg width="80" height="60" role="img" aria-label="Square"><rect width="50" height="50"/></svg>Square</label>
+<label><input type="radio" name="shape"><svg width="80" height="60" role="img" aria-label="Circle"><circle cx="30" cy="30" r="25"/></svg>Circle</label></section>
 <iframe id="nested" title="Embedded assessment"></iframe>
 <table><tr><td>Match Mercury</td><td><select id="native"><option value="">Choose</option></select></td></tr>
 <tr><td>Match Venus</td><td><button type="button" id="trigger" role="combobox" aria-controls="popup" aria-expanded="false">Choose planet</button></td></tr></table>
@@ -135,6 +144,19 @@ server.listen(0, 'localhost', async () => {
     assert.ok(tab, 'fixture tab');
     await evaluate('chrome.scripting.executeScript(' + JSON.stringify({ target: { tabId: tab.id }, files: ['content.js'] }) + ')');
     const send = message => evaluate('chrome.tabs.sendMessage(' + tab.id + ',' + JSON.stringify(message) + ')');
+    const backgroundSource = fs.readFileSync(path.join(root, 'background.js'), 'utf8');
+    const cropSource = backgroundSource.slice(backgroundSource.indexOf('async function cropQuestionImage'), backgroundSource.indexOf('async function executeAgentTool'));
+    const cropResult = await evaluate(`(async () => {
+      const crop = ${cropSource};
+      const canvas = new OffscreenCanvas(200, 100);
+      canvas.getContext('2d').fillRect(0, 0, 200, 100);
+      const bytes = new Uint8Array(await (await canvas.convertToBlob({type:'image/png'})).arrayBuffer());
+      const input = btoa(String.fromCharCode(...bytes));
+      const result = await crop(input, {x:10,y:5,width:40,height:20,viewportWidth:100,viewportHeight:50});
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(result.data), c=>c.charCodeAt(0))]));
+      const size = [image.width,image.height,result.clipped]; image.close(); return size;
+    })()`);
+    assert.deepEqual(cropResult, [80, 40, false]);
     const scan = await send({ type: 'SCAN_INTERACTIVE_ELEMENTS' });
     const byLabel = label => { const el = scan.elements.find(e => e.label === label); assert.ok(el, label); return el; };
     const blue = byLabel('Blue'), green = byLabel('Green'), source = byLabel('Water'), target = byLabel('Liquid');
@@ -149,6 +171,19 @@ server.listen(0, 'localhost', async () => {
     assert.equal(portalRows.length, 2);
     assert.ok(portalRows[0].visualContext?.key);
     assert.equal(portalRows[0].visualContext.key, portalRows[1].visualContext.key);
+    const chartA = byLabel('Chart A'), chartB = byLabel('Chart B');
+    assert.ok(chartA.visualContext?.key);
+    assert.equal(chartA.visualContext.key, chartB.visualContext.key);
+    const chart = await send({ type: 'POSITION_VISUAL_CONTEXT', id: chartA.id, figureIndex: 0, scopedOnly: true });
+    assert.equal(chart.totalFigures, 1);
+    assert.equal(chart.crop.width, 160);
+    assert.match(chart.questionText, /Read the chart/);
+    assert.equal((await send({ type: 'POSITION_VISUAL_CONTEXT', id: chartA.id, figureIndex: 1, scopedOnly: true })).ok, false);
+    const map = byLabel('Map answer');
+    assert.equal(map.visualContext?.figureCount, 1);
+    assert.equal((await send({ type: 'POSITION_VISUAL_CONTEXT', id: map.id, figureIndex: 0, scopedOnly: true })).crop.width, 90);
+    assert.deepEqual(byLabel('Square').visualOptionIndexes, [1]);
+    assert.deepEqual(byLabel('Circle').visualOptionIndexes, [2]);
     const matchingVisual = await send({ type: 'POSITION_VISUAL_CONTEXT', id: portalRows[0].id, figureIndex: 0 });
     assert.equal(matchingVisual.ok, true);
     assert.match(matchingVisual.questionText, /Match the fractions/);

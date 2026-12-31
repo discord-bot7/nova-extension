@@ -44,6 +44,43 @@ const { background } = require('./helpers.cjs');
   assert.equal(captures, 1);
   assert.equal(visionCalls, 1);
   {
+    const test = background();
+    const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(['https://example.test']), steps: [] };
+    const send = test.chrome.tabs.sendMessage;
+    let captures = 0, requests = 0, crops = 0, restored = false;
+    test.chrome.tabs.sendMessage = async (id, msg) => {
+      if (msg.type === 'SCAN_INTERACTIVE_ELEMENTS') return { elements: [
+        { id: '1', type: 'radio', visualContext: { key: 'card-a', figureCount: 1 } },
+        { id: '2', type: 'radio', visualContext: { key: 'card-a', figureCount: 1 } },
+        { id: '3', type: 'text' }
+      ] };
+      if (msg.type === 'POSITION_VISUAL_CONTEXT') {
+        assert.equal(msg.scopedOnly, true);
+        return { ok: true, figureCount: 1, totalFigures: 1, questionText: 'Read graph',
+          crop: { x: 1, y: 2, width: 50, height: 40, viewportWidth: 100, viewportHeight: 100 }, scrollPosition: { x: 0, y: 10 } };
+      }
+      if (msg.type === 'RESTORE_VISUAL_SCROLL') { restored = true; return { ok: true }; }
+      return send(id, msg);
+    };
+    test.chrome.tabs.captureVisibleTab = async () => { captures++; return 'data:image/png;base64,QUJD'; };
+    test.ctx.cropQuestionImage = async (data, rect) => { crops++; assert.equal(rect.width, 50); return { data: 'REVG', clipped: false }; };
+    test.ctx.callGeminiApi = async request => {
+      requests++;
+      assert.equal(request.contents[0].parts[1].inlineData.data, 'REVG');
+      return { candidates: [{ content: { parts: [{ text: 'Option B' }] } }] };
+    };
+    const pending = test.ctx.executeAgentTool('c', 1, 'scan_interactive_elements', {}, { apiKey: 'fake' }, state);
+    for (let i = 0; i < 100 && !state.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+    assert.ok(state.resolveGate);
+    assert.equal(captures, 0);
+    state.resolveGate(true);
+    assert.equal((await pending).visualAnalyses['card-a'].description, 'Option B');
+    assert.equal(captures, 1); assert.equal(crops, 1); assert.equal(requests, 1); assert.equal(restored, true);
+    const repeat = await test.ctx.executeAgentTool('c', 1, 'scan_interactive_elements', {}, { apiKey: 'fake' }, state);
+    assert.equal(repeat.visualAnalyses['card-a'].description, 'Option B');
+    assert.equal(requests, 1);
+  }
+  {
     const send = chrome.tabs.sendMessage;
     const oldCapture = chrome.tabs.captureVisibleTab, oldVision = ctx.callGeminiApi;
     let shots = 0;
