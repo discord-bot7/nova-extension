@@ -566,11 +566,38 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       clone = cleanClone(document.body);
       rawText = clone ? serializeMathNode(clone).trim() : '';
     }
+    const visible = el => {
+      const style = window.getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return !el.closest('nova-ui-host, [hidden], [aria-hidden="true"]') &&
+        style.display !== 'none' && style.visibility !== 'hidden' &&
+        parseFloat(style.opacity) !== 0 && rect.width > 1 && rect.height > 1;
+    };
+    let cellBudget = 240;
+    const tables = Array.from(root.querySelectorAll('table, [role="table"], [role="grid"]'))
+      .filter(visible).slice(0, 8).map(table => {
+        const rows = Array.from(table.querySelectorAll('tr, [role="row"]'))
+          .filter(row => row.closest('table, [role="table"], [role="grid"]') === table && visible(row))
+          .slice(0, 30).map(row => Array.from(row.querySelectorAll('th, td, [role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]'))
+            .filter(cell => cell.closest('tr, [role="row"]') === row && visible(cell)).slice(0, 12)
+            .filter(() => cellBudget-- > 0).map(cell => ({
+              text: serializeMathNode(cleanClone(cell)).replace(/\s+/g, ' ').trim().slice(0, 180),
+              header: cell.tagName === 'TH' || /header$/.test(cell.getAttribute('role') || ''),
+              colSpan: Math.min(12, Number(cell.colSpan) || 1), rowSpan: Math.min(30, Number(cell.rowSpan) || 1)
+            })));
+        return { caption: (table.querySelector('caption')?.textContent || table.getAttribute('aria-label') || '').trim().slice(0, 160), rows };
+      });
+    const figures = Array.from(root.querySelectorAll('img, svg, canvas, [role="img"]'))
+      .filter(visible).slice(0, 20).map(el => ({
+        type: el.tagName.toLowerCase(),
+        description: (el.getAttribute('alt') || el.getAttribute('aria-label') ||
+          el.querySelector('title, desc')?.textContent || '').trim().slice(0, 250)
+      }));
     return {
       ok: true, title: String(document.title || '').slice(0, 140),
       url: location.origin, metaDescription: '',
       text: rawText.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim().slice(0, 6000),
-      hasCaptcha: obstacles.hasCaptcha, crossOriginIframes: obstacles.crossOriginIframes
+      tables, tablesMayBeTruncated: cellBudget <= 0, figures, hasCaptcha: obstacles.hasCaptcha, crossOriginIframes: obstacles.crossOriginIframes
     };
   }
 
@@ -598,7 +625,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function resolveElementLabel(el) {
-    if (['BUTTON', 'A'].includes(el.tagName)) {
+    if (['BUTTON', 'A', 'LABEL'].includes(el.tagName)) {
       const ownText = (el.innerText || el.textContent || '').trim();
       if (ownText) return ownText.slice(0, 120);
     }
@@ -608,7 +635,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       const texts = labelledBy
         .split(/\s+/)
         .map((id) => {
-          const ref = document.getElementById(id);
+          const ref = el.getRootNode?.().getElementById?.(id) || document.getElementById(id);
           return ref ? (ref.innerText || ref.textContent || '').trim() : '';
         })
         .filter(Boolean);
@@ -646,6 +673,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const title = (el.getAttribute('title') || '').trim();
     if (title) return title.slice(0, 120);
 
+    if (['button', 'link', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch'].includes(el.getAttribute('role')) ||
+      isDragSource(el) || isDropTarget(el) || isCustomChoice(el)) {
+      const ownText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (ownText) return ownText.slice(0, 120);
+    }
+
     // 6. Nearby preceding label/text inside same container
     const prev = el.previousElementSibling;
     if (prev && ['LABEL', 'SPAN', 'DIV', 'P'].includes(prev.tagName)) {
@@ -662,6 +695,49 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let activeActionGuard = null;
   function verifyActiveAction() {
     if (activeActionGuard && !activeActionGuard()) throw new Error("تغير العنصر أو الصفحة.");
+  }
+
+  function associatedChoice(el) {
+    const control = el.tagName === 'LABEL' ? el.control : null;
+    return control && control.tagName === 'INPUT' && ['radio', 'checkbox'].includes(control.type) ? control : null;
+  }
+
+  function isDragSource(el) {
+    return el.getAttribute('draggable') === 'true';
+  }
+
+  function isDropTarget(el) {
+    return el.hasAttribute('data-dropzone') || el.hasAttribute('data-drop-target') ||
+      el.hasAttribute('ondrop') || el.hasAttribute('aria-dropeffect') ||
+      Boolean(el.matches?.('.dropzone, .drop-zone'));
+  }
+
+  function isCustomChoice(el) {
+    if (['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'A', 'LABEL'].includes(el.tagName) || el.getAttribute('role')) return false;
+    if (!el.matches?.('.answer-option, .answer-choice, .choice, [data-option], [tabindex="0"][onclick]')) return false;
+    if (!el.closest('fieldset, [role="radiogroup"], [role="listbox"], .q-card, [class*="question" i]')) return false;
+    return !el.querySelector('input, button, select, textarea, a[href], [role="button"], [role="radio"], [role="checkbox"]');
+  }
+
+  function interactiveCandidates(selector) {
+    const roots = [document], found = new Set();
+    let inspected = 0;
+    for (let i = 0; i < roots.length && i < 100; i++) {
+      const root = roots[i];
+      for (const el of root.querySelectorAll(selector)) {
+        if (el.tagName === 'LABEL') {
+          const control = associatedChoice(el);
+          if (!control || isElementVisible(control)) continue;
+        }
+        if (isElementVisible(el)) found.add(el);
+      }
+      for (const el of root.querySelectorAll('*')) {
+        if (++inspected > 12000) break;
+        if (el.shadowRoot && !el.closest('nova-ui-host')) roots.push(el.shadowRoot);
+      }
+      if (inspected > 12000) break;
+    }
+    return Array.from(found);
   }
 
   function scanInteractiveElements(offset = 0) {
@@ -682,13 +758,24 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       '[role="radio"]',
       '[role="switch"]',
       '[role="textbox"]',
+      '[role="option"]',
+      '[role="menuitem"]',
+      '[role="menuitemradio"]',
+      '[role="menuitemcheckbox"]',
+      '[role="tab"]',
+      'label',
+      '[draggable="true"]',
+      '[ondrop]',
+      '[data-dropzone]',
+      '[data-drop-target]',
+      '[aria-dropeffect]',
+      '.dropzone, .drop-zone',
+      '.answer-option, .answer-choice, .choice, [data-option], [tabindex="0"][onclick]',
       '[contenteditable="true"]'
     ].join(', ');
 
     // Keep natural DOM order and tag up to 600 visible interactive elements so long forms are 100% addressable
-    const candidates = Array.from(document.querySelectorAll(selector))
-      .filter(isElementVisible)
-      .slice(0, 600);
+    const candidates = interactiveCandidates(selector).slice(0, 600);
 
     let hasPasswordField = false;
     candidates.forEach((el, idx) => {
@@ -738,7 +825,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       const type = (el.getAttribute('type') || '').toLowerCase();
       const role = (el.getAttribute('role') || '').toLowerCase();
       const label = resolveElementLabel(el);
-      const text = ['button', 'a'].includes(tag)
+      const text = ['button', 'a', 'label'].includes(tag) || ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(role) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el)
         ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
       // Existing field values are never sent to the model.
       const value = '';
@@ -753,10 +840,22 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       };
 
       if (el.name) entry.name = el.name;
+      if (isDragSource(el)) entry.canDrag = true;
+      if (isDropTarget(el)) entry.canDrop = true;
+      if (isCustomChoice(el)) {
+        entry.type = 'custom-choice';
+        if (!entry.label) entry.label = text;
+      }
       if (el.required || el.getAttribute('aria-required') === 'true') entry.required = true;
       if (type === 'checkbox' || type === 'radio' || role === 'checkbox' || role === 'radio' || role === 'switch') {
         entry.checked = typeof el.checked === 'boolean' ? el.checked : el.getAttribute('aria-checked') === 'true';
       }
+      const choice = associatedChoice(el);
+      if (choice) {
+        entry.type = choice.type;
+        entry.checked = choice.checked;
+      }
+      if (el.hasAttribute('aria-selected')) entry.selected = el.getAttribute('aria-selected') === 'true';
       if (tag === 'select') {
         entry.options = Array.from(el.options)
           .slice(0, 12)
@@ -799,7 +898,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return JSON.stringify({
       url: location.href, tag, type, kind, role: el.getAttribute('role'),
       label: resolveElementLabel(el), href: el.getAttribute('href'),
-      text: ['button', 'a'].includes(tag) ? (el.innerText || el.textContent || '').slice(0, 120) : '',
+      text: ['button', 'a', 'label'].includes(tag) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) ||
+        ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(el.getAttribute('role'))
+        ? (el.innerText || el.textContent || '').slice(0, 120) : '',
+      drag: isDragSource(el), drop: isDropTarget(el),
       formAction: form ? form.action : '', formMethod: form ? form.method : '',
       options: tag === 'select' ? Array.from(el.options, o => [o.value, o.text, o.disabled]) : []
     });
@@ -811,9 +913,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const type = String(el.type || '').toLowerCase();
     const role = el.getAttribute('role');
     if (kind === 'click') return tag === 'button' || (tag === 'a' && el.hasAttribute('href')) ||
-      (tag === 'input' && ['submit', 'button', 'image', 'reset'].includes(type)) || ['button', 'link'].includes(role);
+      (tag === 'input' && ['submit', 'button', 'image', 'reset'].includes(type)) ||
+      ['button', 'link', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'combobox'].includes(role) || isCustomChoice(el);
     if (kind === 'check') return (tag === 'input' && ['checkbox', 'radio'].includes(type)) ||
-      ['checkbox', 'radio', 'switch'].includes(role);
+      Boolean(associatedChoice(el)) || ['checkbox', 'radio', 'switch', 'menuitemradio', 'menuitemcheckbox'].includes(role);
+    if (kind === 'match') return isDragSource(el);
+    if (kind === 'drop') return isDropTarget(el);
     if (kind === 'select') return tag === 'select';
     if (kind === 'secure') return (tag === 'input' && ['text', 'email', 'password', 'tel', 'number'].includes(type)) || tag === 'textarea';
     if (kind === 'fill' && (protectedElements.has(el) ||
@@ -823,16 +928,21 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return false;
   }
 
-  function prepareAgentAction({ id, kind }) {
+  function prepareAgentAction({ id, kind, targetId }) {
     const el = findAgentElement(id);
     if (!validActionTarget(el, kind)) return { ok: false, error: 'العنصر غير صالح. أعد مسح الصفحة.' };
+    const target = kind === 'match' ? findAgentElement(targetId) : null;
+    if (kind === 'match' && (target === el || !validActionTarget(target, 'drop'))) {
+      return { ok: false, error: 'وجهة المزاوجة غير صالحة. أعد المسح.' };
+    }
     if (kind === 'fill' && protectedElements.has(el)) return { ok: false, error: 'استخدم الإدخال الآمن.' };
     if (preparedActions.size >= 100) return { ok: false, error: 'أعد مسح الصفحة.' };
     const token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     const snapshot = actionSnapshot(el, kind);
-    preparedActions.set(token, { el, kind, snapshot, createdAt: Date.now() });
+    preparedActions.set(token, { el, kind, snapshot, choice: associatedChoice(el), target,
+      targetSnapshot: target ? actionSnapshot(target, 'drop') : '', createdAt: Date.now() });
     return { ok: true, token, label: resolveElementLabel(el) || (el.innerText || '').slice(0, 80) || `#${id}`,
-      origin: location.origin, kind,
+      origin: location.origin, kind, targetLabel: target ? resolveElementLabel(target) || `#${targetId}` : '',
       destination: kind === 'click' ? String(el.href || el.form?.action || '').slice(0, 2048) : '',
       inputType: String(el.type || 'text').toLowerCase() };
   }
@@ -842,7 +952,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     preparedActions.delete(token);
     if (!prepared || Date.now() - prepared.createdAt > 300000 ||
       !validActionTarget(prepared.el, prepared.kind) ||
-      actionSnapshot(prepared.el, prepared.kind) !== prepared.snapshot) {
+      associatedChoice(prepared.el) !== prepared.choice ||
+      actionSnapshot(prepared.el, prepared.kind) !== prepared.snapshot ||
+      (prepared.kind === 'match' && (!validActionTarget(prepared.target, 'drop') ||
+        actionSnapshot(prepared.target, 'drop') !== prepared.targetSnapshot))) {
       return { ok: false, error: 'تغير العنصر أو الصفحة. أعد المسح والتأكيد.' };
     }
     const el = prepared.el;
@@ -859,10 +972,38 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       if (prepared.kind === 'check') return handleToggleCheckbox({ id, checked: value === true, visualHighlight });
       if (prepared.kind === 'select') return handleSelectOption({ id, valueOrText: value, visualHighlight });
       if (prepared.kind === 'click') return handleClickElement({ id, visualHighlight });
+      if (prepared.kind === 'match') return handleMatchElements(el, prepared.target, () =>
+        activeActionGuard() && validActionTarget(prepared.target, 'drop') &&
+        actionSnapshot(prepared.target, 'drop') === prepared.targetSnapshot);
       return { ok: false };
     } finally {
       activeActionGuard = null;
       agentElements.delete(id);
+    }
+  }
+
+  function handleMatchElements(source, target, guard) {
+    if (typeof DataTransfer !== 'function' || typeof DragEvent !== 'function') {
+      return { ok: false, error: 'المتصفح لا يدعم أحداث السحب المطلوبة.' };
+    }
+    source.scrollIntoView({ block: 'center' });
+    if (!guard()) return { ok: false, error: 'تغيرت عناصر المزاوجة.' };
+    const transfer = new DataTransfer();
+    transfer.setData('text/plain', resolveElementLabel(source));
+    const dispatch = (el, type) => el.dispatchEvent(new DragEvent(type, {
+      bubbles: true, cancelable: true, composed: true, dataTransfer: transfer
+    }));
+    if (!dispatch(source, 'dragstart')) return { ok: false, error: 'رفض الموقع بدء السحب.' };
+    try {
+      if (!guard()) return { ok: false, error: 'تغيرت عناصر المزاوجة أثناء السحب.' };
+      target.scrollIntoView({ block: 'center' });
+      dispatch(target, 'dragenter');
+      dispatch(target, 'dragover');
+      if (!guard()) return { ok: false, error: 'تغيرت وجهة المزاوجة أثناء السحب.' };
+      dispatch(target, 'drop');
+      return { ok: true, dispatched: true, verificationRequired: true };
+    } finally {
+      dispatch(source, 'dragend');
     }
   }
 
@@ -1088,7 +1229,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const desired = Boolean(checked);
     const label = resolveElementLabel(el) || `#${id}`;
 
-    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+    const choice = associatedChoice(el);
+    if (choice) {
+      if (choice.checked !== desired) el.click();
+    } else if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
       if (el.checked !== desired) {
         // Prefer native click so React/Vue handlers trigger naturally, verify afterwards
         el.click();
@@ -1113,7 +1257,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (visualHighlight) {
       showVisualHighlight(el, `${desired ? 'تم التفعيل' : 'تم الإلغاء'} • ${label.slice(0, 22)}`, 'cobalt');
     }
-    const actual = el.tagName === 'INPUT' ? el.checked : el.getAttribute('aria-checked') === 'true';
+    const actual = choice ? choice.checked : el.tagName === 'INPUT' ? el.checked : el.getAttribute('aria-checked') === 'true';
     return { ok: actual === desired, id, label, checked: actual };
   }
 

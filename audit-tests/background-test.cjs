@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { background } = require('./helpers.cjs');
 (async () => {
-  const { ctx, route, calls } = background();
+  const { ctx, chrome, route, calls } = background();
   assert.equal((await route({ type: 'CLEAR_CONVERSATION' }, { id: 'test', tab: { id: 1 }, url: 'https://example.test/' })).ok, false);
   assert.equal((await route({ type: 'GET_CONTENT_PREF' }, { id: 'test', tab: { id: 1 }, url: 'https://example.test/' })).ok, true);
   await assert.rejects(ctx.resolveTargetTabId(99), /أُغلق/);
@@ -20,5 +20,34 @@ const { background } = require('./helpers.cjs');
   assert.equal(calls.filter(c => c.type === 'EXECUTE_PREPARED_ACTION').length, 1);
   assert.equal(ctx.isPrivateHost('127.0.0.1'), true);
   assert.equal(ctx.isPrivateHost('[::1]'), true);
+  let captures = 0, visionCalls = 0;
+  chrome.tabs.captureVisibleTab = async () => { captures++; return 'data:image/png;base64,QUJD'; };
+  ctx.callGeminiApi = async request => {
+    visionCalls++;
+    assert.equal(request.contents[0].parts[1].inlineData.data, 'QUJD');
+    return { candidates: [{ content: { parts: [{ text: 'Triangle' }] } }] };
+  };
+  const waitForGate = async () => {
+    for (let i = 0; i < 100 && !run.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+    assert.ok(run.resolveGate);
+  };
+  let vision = ctx.executeAgentTool('c', 1, 'inspect_visible_page', { question: 'Read the figure' }, { apiKey: 'fake' }, run);
+  await waitForGate();
+  assert.equal(captures, 0);
+  run.resolveGate(false);
+  assert.equal((await vision).cancelled_by_user, true);
+  assert.equal(visionCalls, 0);
+  vision = ctx.executeAgentTool('c', 1, 'inspect_visible_page', { question: 'Read the figure' }, { apiKey: 'fake' }, run);
+  await waitForGate();
+  run.resolveGate(true);
+  assert.equal((await vision).description, 'Triangle');
+  assert.equal(captures, 1);
+  assert.equal(visionCalls, 1);
+  chrome.tabs.query = async () => [{ id: 2, url: 'https://other.test/' }];
+  vision = ctx.executeAgentTool('c', 1, 'inspect_visible_page', { question: 'Read the figure' }, { apiKey: 'fake' }, run);
+  await waitForGate();
+  run.resolveGate(true);
+  assert.equal((await vision).ok, false);
+  assert.equal(visionCalls, 1);
   console.log('PASS sender isolation, tab binding, approval and private hosts');
 })().catch(e => { console.error(e); process.exitCode = 1; });

@@ -1,0 +1,127 @@
+// Optional Chrome integration test. Set CHROME_BIN to a Chromium executable if needed.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+
+const chrome = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const root = path.resolve(__dirname, '..');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'nova-assessment-'));
+const extension = path.join(temp, 'extension');
+fs.mkdirSync(extension);
+for (const name of ['manifest.json', 'background.js', 'content.js', 'storage.js', 'sidepanel.html', 'sidepanel.js', 'sidepanel.css', 'icons']) {
+  fs.cpSync(path.join(root, name), path.join(extension, name), { recursive: true });
+}
+const manifestPath = path.join(extension, 'manifest.json');
+const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+manifest.host_permissions.push('http://localhost/*');
+fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+
+const fixture = `<!doctype html><title>Assessment fixture</title><main>
+<fieldset><legend>Choose a color</legend>
+<label><input type="radio" name="color" style="display:none">Blue</label>
+<label><input type="radio" name="color" style="display:none">Red</label></fieldset>
+<div role="listbox"><div role="option" tabindex="0" aria-selected="false" onclick="this.setAttribute('aria-selected','true')">Green</div></div>
+<div class="question"><div class="answer-option" onclick="this.dataset.selected='yes'">Yellow</div></div>
+<div draggable="true" id="source">Water</div>
+<div data-dropzone id="destination" aria-label="Liquid" style="width:100px;height:50px">Liquid</div>
+<table><caption>Values</caption><tr><th>Item</th><th>Count</th></tr><tr><td>Apples</td><td>3</td></tr></table>
+<svg width="100" height="40" role="img" aria-label="Triangle"><path d="M0 40 L50 0 L100 40 Z"/></svg>
+<div id="shadow"></div>
+<script>
+document.querySelector('#destination').addEventListener('dragover', e => e.preventDefault());
+document.querySelector('#destination').addEventListener('drop', e => { e.preventDefault(); document.body.dataset.dropped = e.dataTransfer.getData('text/plain'); });
+document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML = '<button type="button">Shadow choice</button>';
+</script></main>`;
+const server = http.createServer((req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(fixture); });
+
+server.listen(0, 'localhost', async () => {
+  const url = 'http://localhost:' + server.address().port + '/';
+  const proc = spawn(chrome, ['--headless=new', '--no-first-run', '--no-default-browser-check',
+    '--disable-background-networking', '--disable-component-update', '--disable-sync',
+    '--enable-unsafe-extension-debugging', '--remote-debugging-pipe',
+    '--user-data-dir=' + path.join(temp, 'profile'), 'about:blank'],
+  { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  let buffer = '', sequence = 0, errors = '';
+  const pending = new Map();
+  proc.stderr.on('data', d => { errors = (errors + d).slice(-2000); });
+  proc.on('error', e => { errors += e.message; });
+  proc.stdio[4].on('data', d => {
+    buffer += d.toString();
+    let index;
+    while ((index = buffer.indexOf('\0')) >= 0) {
+      const raw = buffer.slice(0, index);
+      buffer = buffer.slice(index + 1);
+      const msg = JSON.parse(raw);
+      if (pending.has(msg.id)) {
+        const { resolve, reject, timer } = pending.get(msg.id);
+        pending.delete(msg.id); clearTimeout(timer);
+        msg.error ? reject(Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      }
+    }
+  });
+  const cmd = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++sequence;
+    const timer = setTimeout(() => { pending.delete(id); reject(Error('Timeout ' + method)); }, 10000);
+    pending.set(id, { resolve, reject, timer });
+    proc.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+  });
+  try {
+    const ext = await cmd('Extensions.loadUnpacked', { path: extension });
+    const panel = await cmd('Target.createTarget', { url: 'chrome-extension://' + ext.id + '/sidepanel.html' });
+    const session = await cmd('Target.attachToTarget', { targetId: panel.targetId, flatten: true });
+    const evaluate = async expression => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const result = await cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, session.sessionId);
+          if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails));
+          return result.result.value;
+        } catch (error) {
+          if (!/Execution context was destroyed|Cannot find context/.test(error.message) || attempt === 4) throw error;
+          await new Promise(resolve => setTimeout(resolve, 400));
+        }
+      }
+    };
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await cmd('Target.createTarget', { url });
+    await evaluate('new Promise(r => setTimeout(r, 700))');
+    const tab = (await evaluate('chrome.tabs.query({})')).find(t => t.url === url);
+    assert.ok(tab, 'fixture tab');
+    await evaluate('chrome.scripting.executeScript(' + JSON.stringify({ target: { tabId: tab.id }, files: ['content.js'] }) + ')');
+    const send = message => evaluate('chrome.tabs.sendMessage(' + tab.id + ',' + JSON.stringify(message) + ')');
+    const scan = await send({ type: 'SCAN_INTERACTIVE_ELEMENTS' });
+    const byLabel = label => { const el = scan.elements.find(e => e.label === label); assert.ok(el, label); return el; };
+    const blue = byLabel('Blue'), green = byLabel('Green'), source = byLabel('Water'), target = byLabel('Liquid');
+    const yellow = byLabel('Yellow');
+    assert.equal(yellow.type, 'custom-choice');
+    byLabel('Shadow choice');
+    assert.equal(blue.type, 'radio');
+    assert.equal(source.canDrag, true); assert.equal(target.canDrop, true);
+    const perform = async (kind, id, extra = {}, value) => {
+      const p = await send({ type: 'PREPARE_AGENT_ACTION', kind, id, ...extra });
+      assert.equal(p.ok, true, JSON.stringify(p));
+      return send({ type: 'EXECUTE_PREPARED_ACTION', token: p.token, value, visualHighlight: false });
+    };
+    assert.equal((await perform('check', blue.id, {}, true)).ok, true);
+    assert.equal((await perform('click', green.id)).ok, true);
+    assert.equal((await perform('click', yellow.id)).ok, true);
+    const page = await send({ type: 'GET_PAGE_CONTENT' });
+    assert.equal(page.tables[0].rows[1][1].text, '3');
+    assert.ok(page.figures.some(f => f.description === 'Triangle'));
+    const bad = await send({ type: 'PREPARE_AGENT_ACTION', kind: 'match', id: source.id, targetId: green.id });
+    assert.equal(bad.ok, false);
+    const match = await perform('match', source.id, { targetId: target.id });
+    assert.equal(match.verificationRequired, true, JSON.stringify(match));
+    const state = await evaluate('chrome.scripting.executeScript({target:{tabId:' + tab.id +
+      '},func:()=>({dropped:document.body.dataset.dropped,blue:document.querySelector("input").checked,green:document.querySelector("[role=option]").getAttribute("aria-selected"),yellow:document.querySelector(".answer-option").dataset.selected})})');
+    assert.deepEqual(state[0].result, { dropped: 'Water', blue: true, green: 'true', yellow: 'yes' });
+    console.log('PASS browser assessment controls, shadow DOM, tables, figures and drag events');
+  } catch (error) {
+    console.error(error, errors); process.exitCode = 1;
+  } finally {
+    proc.kill(); server.close();
+    proc.on('exit', () => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch (_) {} });
+  }
+});
