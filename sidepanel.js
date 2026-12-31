@@ -556,6 +556,14 @@ function connectBackgroundPort() {
         refreshActiveConversation();
         break;
 
+      case 'RUN_ERROR':
+        if (msg.convId === activeConvId) {
+          isConvRunning = false;
+          showToast(msg.error || 'تعذر إكمال الطلب.', 'error');
+          updateComposerAvailability();
+          refreshActiveConversation();
+        }
+        break;
       case 'AGENT_STATUS':
         if (msg.convId && msg.convId !== activeConvId) return;
         isConvRunning = Boolean(msg.running);
@@ -607,7 +615,7 @@ function connectBackgroundPort() {
 
   bgPort.onDisconnect.addListener(() => {
     bgPort = null;
-    setTimeout(connectBackgroundPort, 800);
+    setTimeout(() => { connectBackgroundPort(); refreshActiveConversation(); }, 800);
   });
 
   clearInterval(keepAliveInterval);
@@ -662,7 +670,7 @@ function setInteractionMode(mode, persist = true) {
 
   if (persist) {
     currentSettings.interactionMode = activeMode;
-    chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
+    novaStorage.set({ nova_settings: currentSettings }).catch(() => {});
   }
 }
 
@@ -674,7 +682,7 @@ function applyAccentTheme(themeName, persist = false) {
   });
   if (persist) {
     currentSettings.accentTheme = valid;
-    chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
+    novaStorage.set({ nova_settings: currentSettings }).catch(() => {});
   }
 }
 
@@ -716,7 +724,7 @@ async function syncActiveBrowserTab() {
 
     if (changed) {
       clearStagedSelection(false);
-      await loadCurrentTabSelection();
+
     }
   } catch (_) {}
 }
@@ -797,7 +805,7 @@ function closeDrawer() {
 }
 
 async function loadSavedAnswers() {
-  const data = await chrome.storage.local.get(['nova_saved_items']);
+  const data = await novaStorage.get(['nova_saved_items']);
   savedAnswers = Array.isArray(data.nova_saved_items) ? data.nova_saved_items : [];
   el.savedCountBadge.textContent = String(savedAnswers.length);
 }
@@ -810,7 +818,7 @@ async function toggleStarMessage(msg) {
   const idx = savedAnswers.findIndex((item) => item.msgId === msg.id);
   if (idx >= 0) {
     savedAnswers.splice(idx, 1);
-    await chrome.storage.local.set({ nova_saved_items: savedAnswers });
+    await novaStorage.set({ nova_saved_items: savedAnswers });
     el.savedCountBadge.textContent = String(savedAnswers.length);
     showToast('أُزيل الرد من محفوظاتك');
     return false;
@@ -824,7 +832,7 @@ async function toggleStarMessage(msg) {
     text: msg.text || '',
     createdAt: Date.now()
   });
-  await chrome.storage.local.set({ nova_saved_items: savedAnswers });
+  await novaStorage.set({ nova_saved_items: savedAnswers });
   el.savedCountBadge.textContent = String(savedAnswers.length);
   showToast('تم حفظ الرد في محفوظاتك ⭐', 'success');
   return true;
@@ -878,7 +886,7 @@ function renderDrawerList() {
       delBtn.appendChild(Icons.trash(12));
       delBtn.addEventListener('click', async () => {
         savedAnswers = savedAnswers.filter((s) => s.id !== item.id);
-        await chrome.storage.local.set({ nova_saved_items: savedAnswers });
+        await novaStorage.set({ nova_saved_items: savedAnswers });
         el.savedCountBadge.textContent = String(savedAnswers.length);
         renderDrawerList();
         renderChatStream(false);
@@ -952,6 +960,7 @@ function renderDrawerList() {
       pinBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const res = await chrome.runtime.sendMessage({ type: 'TOGGLE_PIN_CONVERSATION', convId: c.id });
+        if (!res?.ok) { showToast(res?.error || 'تعذر التثبيت.', 'error'); return; }
         applyConversationPayload(res);
       });
 
@@ -1164,6 +1173,7 @@ async function regenerateFromAssistantMessage(assistantMsg) {
     }
   }
   if (!prevUserMsg) return;
+  if (prevUserMsg.mode === 'agent' && !window.confirm('قد تعيد هذه الخطوة تنفيذ إجراءات على التبويب الحالي. هل تتابع؟')) return;
 
   liveSteps = [{ text: 'جاري إعادة توليد الرد...', stepType: 'info' }];
   isConvRunning = true;
@@ -1498,18 +1508,18 @@ function buildSafetyGateCard(gate) {
 
   const title = document.createElement('h3');
   title.className = 'action-card-title';
-  title.textContent = 'هل تريد تنفيذ هذا النقر الحساس؟';
+  title.textContent = 'هل توافق على الإجراء؟';
 
   const desc = document.createElement('p');
   desc.className = 'action-card-desc';
-  desc.textContent = 'تم تمييز الزر داخل الصفحة بإطار برتقالي لتتمكن من مراجعته قبل التنفيذ.';
+  desc.textContent = 'راجع الإجراء والوجهة والبيانات المعروضة قبل الموافقة.';
 
   const preview = document.createElement('div');
   preview.className = 'safety-target-preview';
 
   const tName = document.createElement('div');
   tName.className = 'safety-target-name';
-  tName.textContent = `العنصر: ${gate.elementInfo.displayName || '#' + gate.elementInfo.id}`;
+  tName.textContent = gate.elementInfo.displayName || 'إجراء';
 
   const tMeta = document.createElement('div');
   tMeta.className = 'safety-target-meta';
@@ -1518,6 +1528,16 @@ function buildSafetyGateCard(gate) {
 
   preview.appendChild(tName);
   preview.appendChild(tMeta);
+  if (Array.isArray(gate.elementInfo.details)) {
+    const list = document.createElement('ul');
+    for (const detail of gate.elementInfo.details) {
+      const item = document.createElement('li');
+      item.textContent = String(detail);
+      list.appendChild(item);
+    }
+    preview.appendChild(list);
+  }
+
 
   const btns = document.createElement('div');
   btns.className = 'action-card-btns';
@@ -1715,7 +1735,7 @@ let activeSecureModalRequest = null;
 function openSecureInputModal(request) {
   activeSecureModalRequest = request;
   el.secureModalTitle.textContent = request.title || 'بيانات مطلوبة';
-  el.secureModalDesc.textContent = request.description || '';
+  el.secureModalDesc.textContent = `${request.description || ''} الموقع المصرح ${request.origin || ''}`;
   el.secureModalFields.textContent = '';
 
   const fields = Array.isArray(request.fields) ? request.fields : [];
@@ -1782,70 +1802,47 @@ function openSecureInputModal(request) {
   if (firstInput) setTimeout(() => firstInput.focus(), 60);
 }
 
-function closeSecureInputModal(wipeOnly = true) {
-  el.secureModalFields.querySelectorAll('input').forEach((inp) => {
-    inp.value = '';
-  });
+function closeSecureInputModal(cancel = true) {
+  const request = activeSecureModalRequest;
+  el.secureModalFields.querySelectorAll('input').forEach(inp => { inp.value = ''; });
   el.secureModalFields.textContent = '';
   el.secureInputModal.classList.add('hidden');
-  if (wipeOnly) activeSecureModalRequest = null;
+  activeSecureModalRequest = null;
+  if (cancel && request) {
+    pendingSecureInput = null;
+    chrome.runtime.sendMessage({ type: 'RESOLVE_SECURE_INPUT', convId: request.convId,
+      requestId: request.requestId, submitted: false }).catch(() => {});
+    renderChatStream(true);
+  }
 }
 
 async function submitSecureInputModal(e) {
   if (e) e.preventDefault();
-  if (!activeSecureModalRequest) return;
-
   const request = activeSecureModalRequest;
-  const targetTab = request.tabId || currentTabId;
-  if (typeof targetTab !== 'number') return;
-
+  if (!request) return;
   const inputs = Array.from(el.secureModalFields.querySelectorAll('input'));
-  const fieldsPayload = [];
-
-  for (const inp of inputs) {
-    if (inp.required && !inp.value.trim()) {
-      inp.focus();
-      showToast('يرجى تعبئة الحقول المطلوبة.', 'error');
-      return;
-    }
-    fieldsPayload.push({
-      agent_id: inp.dataset.agentId,
-      label: inp.dataset.fieldLabel,
-      value: inp.value
-    });
-  }
-
+  const missing = inputs.find(inp => inp.required && !inp.value.trim());
+  if (missing) { missing.focus(); showToast('يرجى تعبئة الحقول المطلوبة.', 'error'); return; }
+  const values = inputs.map(inp => inp.value);
+  el.confirmSecureTopBtn.disabled = true;
   try {
-    await chrome.runtime.sendMessage({ type: 'ENSURE_CONTENT_SCRIPT', tabId: targetTab });
-    const fillRes = await chrome.tabs.sendMessage(targetTab, {
-      type: 'FILL_SECURE_FIELDS',
-      fields: fieldsPayload,
-      visualHighlight: currentSettings.visualHighlight !== false
-    });
-
-    fieldsPayload.forEach((f) => { f.value = ''; });
-    closeSecureInputModal(true);
-
-    if (!fillRes || !fillRes.ok) {
-      showToast((fillRes && fillRes.error) || 'تعذّر تعبئة الحقول في الصفحة.', 'error');
+    const res = await chrome.runtime.sendMessage({ type: 'SUBMIT_SECURE_FIELDS',
+      convId: request.convId, requestId: request.requestId, values });
+    if (!res?.ok) {
+      showToast(res?.error || 'تعذرت التعبئة.', 'error');
+      closeSecureInputModal(true);
       return;
     }
-
     pendingSecureInput = null;
-    showToast('تمت تعبئة بياناتك محلياً بأمان بدون إرسالها للسيرفر', 'success');
-
-    await chrome.runtime.sendMessage({
-      type: 'RESOLVE_SECURE_INPUT',
-      convId: activeConvId,
-      requestId: request.requestId,
-      submitted: true,
-      filledFields: fillRes.filledLabels || []
-    });
-
+    closeSecureInputModal(false);
+    showToast('تمت تعبئة الحقول محلياً.', 'success');
     renderChatStream(true);
   } catch (_) {
-    fieldsPayload.forEach((f) => { f.value = ''; });
-    showToast('انقطع الاتصال بالصفحة. تأكد أنها مفتوحة وأعد المحاولة.', 'error');
+    showToast('تعذر الاتصال بالصفحة. أعد الطلب.', 'error');
+    closeSecureInputModal(true);
+  } finally {
+    values.fill('');
+    el.confirmSecureTopBtn.disabled = false;
   }
 }
 
@@ -1912,6 +1909,7 @@ async function stageImageDataUrl(rawDataUrl, sourceLabel = 'الصورة') {
     compressImageDataUrl(rawDataUrl, 340, 0.65)
   ]);
 
+  if (pendingScreenshots.length >= MAX_SCREENSHOTS) return;
   pendingScreenshots.push({
     id: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     originalDataUrl: rawDataUrl,
@@ -1927,7 +1925,8 @@ async function stageImageDataUrl(rawDataUrl, sourceLabel = 'الصورة') {
 }
 
 function stageImageFile(file) {
-  if (!file || !file.type || !file.type.startsWith('image/')) return;
+  if (!file || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) return;
+  if (file.size > 15 * 1024 * 1024) { showToast('الصورة أكبر من 15 ميغابايت.', 'error'); return; }
   const reader = new FileReader();
   reader.onload = () => {
     if (typeof reader.result === 'string') {
@@ -2102,6 +2101,10 @@ async function toggleVoiceDictation() {
     return;
   }
 
+  if (!sessionStorage.getItem('nova_speech_ack')) {
+    if (!window.confirm('قد يرسل المتصفح الصوت إلى خدمة التعرف على الكلام. هل توافق؟')) return;
+    sessionStorage.setItem('nova_speech_ack', '1');
+  }
   // Ensure microphone permission is granted to extension origin
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -2248,7 +2251,9 @@ async function sendMessage(overrideText = null) {
   renderLiveStepsBar();
   updateComposerAvailability();
 
-  const res = await chrome.runtime.sendMessage({
+  let res;
+  try {
+    res = await chrome.runtime.sendMessage({
     type: 'SEND_CHAT_MESSAGE',
     convId: activeConvId,
     tabId: currentTabId,
@@ -2260,11 +2265,15 @@ async function sendMessage(overrideText = null) {
     editFromMessageId
   });
 
-  if (res && !res.ok && res.error) {
+  } catch (_) {
+    res = { ok: false, error: 'تعذر الاتصال بالخلفية.' };
+  }
+  if (!res || !res.ok) {
+    if (overrideText === null) { el.chatInput.value = text; autoResizeTextarea(); }
     isConvRunning = false;
     renderLiveStepsBar();
     updateComposerAvailability();
-    showToast(res.error, 'error');
+    showToast(res?.error || 'تعذر الإرسال.', 'error');
   }
 }
 
@@ -2295,7 +2304,7 @@ function renderQuickPrompts() {
       delBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         customQuickPrompts = customQuickPrompts.filter((p) => p.id !== item.id);
-        await chrome.storage.local.set({ nova_quick_prompts: customQuickPrompts });
+        await novaStorage.set({ nova_quick_prompts: customQuickPrompts });
         renderQuickPrompts();
         showToast('تم حذف الأمر السريع');
       });
@@ -2340,7 +2349,7 @@ function addCustomFieldRow(key = '', value = '') {
 }
 
 async function loadProfile() {
-  const data = await chrome.storage.local.get(['nova_profile']);
+  const data = await novaStorage.get(['nova_profile']);
   const p = data.nova_profile || {};
   el.profileFullName.value = p.fullName || '';
   el.profileEmail.value = p.email || '';
@@ -2372,7 +2381,7 @@ async function saveProfile(e) {
     customFields
   };
 
-  await chrome.storage.local.set({ nova_profile: profile });
+  await novaStorage.set({ nova_profile: profile });
   showToast('تم حفظ ملفك الشخصي محلياً بنجاح', 'success');
 }
 
@@ -2430,7 +2439,7 @@ function populateModelsDropdown(models, preferredModel = '') {
     el.modelSelect.value = fetchedModelsCache[0].id;
   }
 
-  el.modelsCountPill.textContent = `${fetchedModelsCache.length} شغّال في باقتك`;
+  el.modelsCountPill.textContent = `${fetchedModelsCache.length} متاح في القائمة`;
   el.apiKeyHint.classList.add('hidden');
   el.modelFieldGroup.classList.remove('hidden');
   el.customModelGroup.classList.toggle('hidden', el.modelSelect.value !== 'custom');
@@ -2461,7 +2470,7 @@ async function selectModelDirectlyFromHeader(modelId, displayLabel) {
   };
   el.modelSelect.value = modelId;
   el.customModelGroup.classList.toggle('hidden', modelId !== 'custom');
-  await chrome.storage.local.set({ nova_settings: currentSettings });
+  await novaStorage.set({ nova_settings: currentSettings });
   updateModelBadge();
   renderHeaderModelPopover();
   closeHeaderModelPopover();
@@ -2471,7 +2480,7 @@ async function selectModelDirectlyFromHeader(modelId, displayLabel) {
 function renderHeaderModelPopover() {
   el.headerModelList.textContent = '';
   const list = fetchedModelsCache.slice(0, 10);
-  el.popoverModelCount.textContent = `${list.length} شغّال`;
+  el.popoverModelCount.textContent = `${list.length} موديل`;
 
   if (list.length === 0) {
     const empty = document.createElement('div');
@@ -2549,7 +2558,9 @@ function renderHeaderModelPopover() {
   }
 }
 
+let modelFetchSequence = 0;
 async function fetchModelsForKey(apiKey, { silent = false } = {}) {
+  const sequence = ++modelFetchSequence;
   const key = String(apiKey || '').trim();
   if (!key) {
     hideModelsSection();
@@ -2559,18 +2570,21 @@ async function fetchModelsForKey(apiKey, { silent = false } = {}) {
   el.refreshModelsBtn.classList.add('spinning');
   if (!silent) {
     el.testStatusMsg.className = 'test-status-msg loading';
-    el.testStatusMsg.textContent = 'جاري فحص الموديلات الشغّالة فعلياً في باقتك...';
+    el.testStatusMsg.textContent = 'جاري فحص الموديلات المعروضة للمفتاح...';
   }
 
   try {
     const res = await chrome.runtime.sendMessage({ type: 'FETCH_MODELS', apiKey: key });
+    if (sequence !== modelFetchSequence || el.apiKeyInput.value.trim() !== key) {
+      return { ok: false, error: 'تغير المفتاح أثناء الطلب.' };
+    }
     if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
       lastFetchedKey = key;
       const desired = el.modelSelect.value || currentSettings.modelPreset || 'gemini-2.5-flash';
       populateModelsDropdown(res.models, desired);
       if (!silent) {
         el.testStatusMsg.className = 'test-status-msg ok';
-        el.testStatusMsg.textContent = `✓ تم تفعيل ${res.models.length} موديل شغّال في باقتك`;
+        el.testStatusMsg.textContent = `✓ تم جلب ${res.models.length} موديل`;
       }
       return { ok: true, models: res.models };
     }
@@ -2583,6 +2597,7 @@ async function fetchModelsForKey(apiKey, { silent = false } = {}) {
     }
     return { ok: false, error: errMsg };
   } catch (_) {
+    if (sequence !== modelFetchSequence) return { ok: false, error: 'تغير الطلب.' };
     hideModelsSection();
     if (!silent) {
       el.testStatusMsg.className = 'test-status-msg err';
@@ -2620,7 +2635,7 @@ function updateApiBannerVisibility() {
 }
 
 async function loadSettingsAndPrompts() {
-  const data = await chrome.storage.local.get(['nova_settings', 'nova_quick_prompts']);
+  const data = await novaStorage.get(['nova_settings', 'nova_quick_prompts']);
   currentSettings = { ...DEFAULT_SETTINGS, ...(data.nova_settings || {}) };
   customQuickPrompts = Array.isArray(data.nova_quick_prompts) ? data.nova_quick_prompts : [];
 
@@ -2635,7 +2650,6 @@ async function loadSettingsAndPrompts() {
   if (currentSettings.apiKey && currentSettings.apiKey.trim()) {
     lastFetchedKey = currentSettings.apiKey.trim();
     if (
-      currentSettings.modelsVerifiedForPlan &&
       Array.isArray(currentSettings.availableModels) &&
       currentSettings.availableModels.length > 0 &&
       currentSettings.availableModels.length <= 10
@@ -2645,13 +2659,13 @@ async function loadSettingsAndPrompts() {
       fetchModelsForKey(currentSettings.apiKey.trim(), { silent: true }).then((res) => {
         if (res && res.ok) {
           currentSettings.availableModels = res.models.slice(0, 10);
-          currentSettings.modelsVerifiedForPlan = true;
+          currentSettings.modelsVerifiedForPlan = false;
           const stillValid = currentSettings.modelPreset === 'custom' ||
             currentSettings.availableModels.some((m) => m.id === currentSettings.modelPreset);
           if (!stillValid) {
             currentSettings.modelPreset = el.modelSelect.value || currentSettings.availableModels[0].id;
           }
-          chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
+          novaStorage.set({ nova_settings: currentSettings }).catch(() => {});
           updateModelBadge();
           renderHeaderModelPopover();
         }
@@ -2682,7 +2696,7 @@ async function saveSettings(e) {
     modelPreset: key && el.modelSelect.value ? el.modelSelect.value : 'gemini-2.5-flash',
     customModel: el.customModelInput.value.trim(),
     availableModels: key ? fetchedModelsCache : [],
-    modelsVerifiedForPlan: Boolean(key && fetchedModelsCache.length > 0),
+    modelsVerifiedForPlan: false,
     visualHighlight: el.visualHighlightToggle.checked,
     quickAskEnabled: el.quickAskToggle.checked,
     customSensitiveKeywords: el.sensitiveKeywordsInput.value.trim(),
@@ -2690,7 +2704,7 @@ async function saveSettings(e) {
     accentTheme: document.documentElement.dataset.accent || 'cobalt'
   };
 
-  await chrome.storage.local.set({ nova_settings: currentSettings });
+  await novaStorage.set({ nova_settings: currentSettings });
   updateModelBadge();
   updateApiBannerVisibility();
   showToast('تم حفظ الإعدادات بنجاح', 'success');
@@ -2721,7 +2735,7 @@ async function testApiConnection() {
     const res = await chrome.runtime.sendMessage({ type: 'TEST_API_KEY', apiKey, model });
     if (res && res.ok) {
       el.testStatusMsg.className = 'test-status-msg ok';
-      el.testStatusMsg.textContent = `✓ متصل (${modelsRes.models.length} موديل شغّال في باقتك)`;
+      el.testStatusMsg.textContent = `✓ متصل (${modelsRes.models.length} موديل متاح في القائمة)`;
       showToast(`تم الاتصال بنجاح وجلب ${modelsRes.models.length} موديل`, 'success');
     } else {
       el.testStatusMsg.className = 'test-status-msg err';
@@ -2745,6 +2759,19 @@ function autoResizeTextarea() {
 }
 
 function bindEvents() {
+  document.getElementById('grantSiteBtn').addEventListener('click', async () => {
+    try {
+      const url = new URL(currentTabUrl);
+      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('صفحة غير مدعومة.');
+      const pattern = url.protocol + '//' + url.hostname + '/*';
+      const granted = await chrome.permissions.request({ origins: [pattern] });
+      if (!granted) { showToast('لم يُمنح إذن الموقع.', 'error'); return; }
+      const res = await chrome.runtime.sendMessage({ type: 'REGISTER_SITE', tabId: currentTabId });
+      if (!res?.ok) throw new Error(res?.error || 'تعذر تفعيل الموقع.');
+      showToast('تم تفعيل الوصول لهذا الموقع.', 'success');
+    } catch (err) { showToast(err.message || 'تعذر منح الإذن.', 'error'); }
+  });
+
   // Header Model Switcher
   el.headerModelPill.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2929,7 +2956,7 @@ function bindEvents() {
       mode,
       builtin: false
     });
-    await chrome.storage.local.set({ nova_quick_prompts: customQuickPrompts });
+    await novaStorage.set({ nova_quick_prompts: customQuickPrompts });
     renderQuickPrompts();
     el.quickPromptModal.classList.add('hidden');
     showToast('تمت إضافة الأمر السريع', 'success');
@@ -2947,19 +2974,11 @@ function bindEvents() {
   });
 
   el.apiKeyInput.addEventListener('input', () => {
+    ++modelFetchSequence;
     clearTimeout(keyFetchDebounceTimer);
-    const val = el.apiKeyInput.value.trim();
+    lastFetchedKey = '';
+    hideModelsSection();
     el.testStatusMsg.textContent = '';
-    if (!val) {
-      lastFetchedKey = '';
-      hideModelsSection();
-      return;
-    }
-    if (val.length >= 20 && val !== lastFetchedKey) {
-      keyFetchDebounceTimer = setTimeout(() => {
-        fetchModelsForKey(val, { silent: false });
-      }, 650);
-    }
   });
 
   el.refreshModelsBtn.addEventListener('click', () => {

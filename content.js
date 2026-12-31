@@ -540,65 +540,37 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
   function extractPageContent() {
     const obstacles = detectSecurityObstacles();
-    const metaDescEl = document.querySelector('meta[name="description"]');
-    const metaDescription = metaDescEl ? (metaDescEl.getAttribute('content') || '').trim() : '';
-
-    // Prefer semantic main/article container when substantial, fallback to body
-    const rootCandidate =
-      document.querySelector('main, article, [role="main"]') || document.body;
-
-    let rawText = '';
-    if (rootCandidate) {
-      const tagged = tagLiveVisualFractions(rootCandidate, null);
-      let clone;
-      try {
-        clone = rootCandidate.cloneNode(true);
-      } finally {
-        for (const el of tagged) el.removeAttribute('data-nova-vfrac');
+    const root = document.querySelector('main, article, [role="main"]') || document.body;
+    const cleanClone = (source) => {
+      if (!source) return null;
+      const clone = source.cloneNode(true);
+      const originals = [source, ...source.querySelectorAll('*')];
+      const copies = [clone, ...clone.querySelectorAll('*')];
+      for (let i = originals.length - 1; i >= 1; i--) {
+        const original = originals[i];
+        const copy = copies[i];
+        if (!copy || !original) continue;
+        const tag = original.tagName.toLowerCase();
+        const style = window.getComputedStyle(original);
+        if (['script', 'style', 'noscript', 'template', 'iframe', 'canvas', 'audio', 'video',
+          'nova-ui-host', 'input', 'textarea', 'select', 'option'].includes(tag) ||
+          original.hasAttribute('contenteditable') || original.hasAttribute('hidden') ||
+          original.getAttribute('aria-hidden') === 'true' || style.display === 'none' ||
+          style.visibility === 'hidden' || parseFloat(style.opacity) === 0) copy.remove();
       }
-
-      const junkSelectors =
-        'script, style, noscript, svg, template, iframe, canvas, audio, video, nova-ui-host, [aria-hidden="true"]';
-      const hasMath =
-        tagged.length > 0 ||
-        Boolean(clone.querySelector('math, mfrac, .katex, mjx-container, mjx-frac'));
-
-      if (hasMath) {
-        clone
-          .querySelectorAll('script, style, noscript, template, iframe, canvas, audio, video, nova-ui-host')
-          .forEach((n) => n.remove());
-        rawText = serializeMathNode(clone).trim();
-      } else {
-        clone.querySelectorAll(junkSelectors).forEach((n) => n.remove());
-        rawText = (clone.innerText || clone.textContent || '').trim();
-      }
+      return clone;
+    };
+    let clone = cleanClone(root);
+    let rawText = clone ? serializeMathNode(clone).trim() : '';
+    if (rawText.length < 180 && root !== document.body) {
+      clone = cleanClone(document.body);
+      rawText = clone ? serializeMathNode(clone).trim() : '';
     }
-
-    // Fallback to body if main/article was almost empty
-    if (rawText.length < 180 && document.body && rootCandidate !== document.body) {
-      const bodyClone = document.body.cloneNode(true);
-      bodyClone
-        .querySelectorAll('script, style, noscript, svg, template, iframe, canvas, nova-ui-host')
-        .forEach((n) => n.remove());
-      rawText = (bodyClone.innerText || bodyClone.textContent || '').trim();
-    }
-
-    // Clean whitespace and cap cleanly to protect token budget (~1,800-2,500 tokens max)
-    const cleaned = rawText
-      .replace(/[ \t]+/g, ' ')
-      .replace(/ *\n */g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim()
-      .slice(0, 6000);
-
     return {
-      ok: true,
-      title: document.title || '',
-      url: location.href,
-      metaDescription,
-      text: cleaned,
-      hasCaptcha: obstacles.hasCaptcha,
-      crossOriginIframes: obstacles.crossOriginIframes
+      ok: true, title: String(document.title || '').slice(0, 140),
+      url: location.origin, metaDescription: '',
+      text: rawText.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim().slice(0, 6000),
+      hasCaptcha: obstacles.hasCaptcha, crossOriginIframes: obstacles.crossOriginIframes
     };
   }
 
@@ -626,6 +598,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function resolveElementLabel(el) {
+    if (['BUTTON', 'A'].includes(el.tagName)) {
+      const ownText = (el.innerText || el.textContent || '').trim();
+      if (ownText) return ownText.slice(0, 120);
+    }
     // 1. aria-labelledby
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
@@ -658,7 +634,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const wrappingLabel = el.closest('label');
     if (wrappingLabel) {
       const clone = wrappingLabel.cloneNode(true);
-      clone.querySelectorAll('input, select, textarea').forEach((n) => n.remove());
+      clone.querySelectorAll('input, select, textarea, [contenteditable]').forEach((n) => n.remove());
       const txt = (clone.innerText || clone.textContent || '').trim();
       if (txt) return txt.slice(0, 120);
     }
@@ -680,11 +656,18 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return '';
   }
 
+  const agentElements = new Map();
+  const preparedActions = new Map();
+  const protectedElements = new WeakSet();
+  let activeActionGuard = null;
+  function verifyActiveAction() {
+    if (activeActionGuard && !activeActionGuard()) throw new Error("تغير العنصر أو الصفحة.");
+  }
+
   function scanInteractiveElements(offset = 0) {
-    // Clear old temporary markers
-    document.querySelectorAll('[data-agent-id]').forEach((el) => {
-      el.removeAttribute('data-agent-id');
-    });
+    // References stay in the isolated content-script world.
+    agentElements.clear();
+    preparedActions.clear();
 
     const selector = [
       'input:not([type="hidden"])',
@@ -709,7 +692,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     let hasPasswordField = false;
     candidates.forEach((el, idx) => {
-      el.setAttribute('data-agent-id', String(idx + 1));
+      agentElements.set(String(idx + 1), el);
       if (el.tagName === 'INPUT' && (el.getAttribute('type') || '').toLowerCase() === 'password') {
         hasPasswordField = true;
       }
@@ -734,7 +717,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       let txt = '';
       try {
         const clone = promptNode.cloneNode(true);
-        clone.querySelectorAll('input, select, textarea, button, .options-grid, .feedback-box').forEach((n) => n.remove());
+        clone.querySelectorAll('input, select, textarea, button, [contenteditable], .options-grid, .feedback-box').forEach((n) => n.remove());
         txt = serializeMathNode(clone)
           .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
           .replace(/\s+/g, ' ')
@@ -754,21 +737,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       const tag = el.tagName.toLowerCase();
       const type = (el.getAttribute('type') || '').toLowerCase();
       const role = (el.getAttribute('role') || '').toLowerCase();
-      const isPassword = tag === 'input' && type === 'password';
-      const isProtected = isPassword || el.getAttribute('data-nova-protected') === 'true';
-
       const label = resolveElementLabel(el);
-      const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-
-      let value = '';
-      if (isProtected) {
-        const hasVal = Boolean((el.value || el.textContent || '').length);
-        value = hasVal ? '[PROTECTED]' : '';
-      } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-        value = String(el.value || '').slice(0, 140);
-      } else if (el.getAttribute('contenteditable') === 'true') {
-        value = (el.innerText || '').trim().slice(0, 140);
-      }
+      const text = ['button', 'a'].includes(tag)
+        ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
+      // Existing field values are never sent to the model.
+      const value = '';
 
       const entry = {
         id,
@@ -801,7 +774,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     return {
       ok: true,
-      url: location.href,
+      url: location.origin,
       totalScanned: candidates.length,
       offset: start,
       returnedCount: elements.length,
@@ -815,11 +788,81 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function findAgentElement(id) {
-    if (!id) return null;
+    const el = agentElements.get(String(id));
+    return el && el.isConnected && el.ownerDocument === document ? el : null;
+  }
+
+  function actionSnapshot(el, kind) {
+    const tag = el.tagName.toLowerCase();
+    const type = String(el.type || '').toLowerCase();
+    const form = el.form;
+    return JSON.stringify({
+      url: location.href, tag, type, kind, role: el.getAttribute('role'),
+      label: resolveElementLabel(el), href: el.getAttribute('href'),
+      text: ['button', 'a'].includes(tag) ? (el.innerText || el.textContent || '').slice(0, 120) : '',
+      formAction: form ? form.action : '', formMethod: form ? form.method : '',
+      options: tag === 'select' ? Array.from(el.options, o => [o.value, o.text, o.disabled]) : []
+    });
+  }
+
+  function validActionTarget(el, kind) {
+    if (!el || !el.isConnected || !isElementVisible(el) || el.readOnly) return false;
+    const tag = el.tagName.toLowerCase();
+    const type = String(el.type || '').toLowerCase();
+    const role = el.getAttribute('role');
+    if (kind === 'click') return tag === 'button' || (tag === 'a' && el.hasAttribute('href')) ||
+      (tag === 'input' && ['submit', 'button', 'image', 'reset'].includes(type)) || ['button', 'link'].includes(role);
+    if (kind === 'check') return (tag === 'input' && ['checkbox', 'radio'].includes(type)) ||
+      ['checkbox', 'radio', 'switch'].includes(role);
+    if (kind === 'select') return tag === 'select';
+    if (kind === 'secure') return (tag === 'input' && ['text', 'email', 'password', 'tel', 'number'].includes(type)) || tag === 'textarea';
+    if (kind === 'fill' && (protectedElements.has(el) ||
+      /password|one-time-code|cc-|\botp\b/i.test(String(el.autocomplete || '') + ' ' + String(el.name || '')))) return false;
+    if (kind === 'fill') return (tag === 'input' && ['text', 'email', 'tel', 'number', 'search', 'url', 'date', 'time'].includes(type)) ||
+      tag === 'textarea' || el.getAttribute('contenteditable') === 'true';
+    return false;
+  }
+
+  function prepareAgentAction({ id, kind }) {
+    const el = findAgentElement(id);
+    if (!validActionTarget(el, kind)) return { ok: false, error: 'العنصر غير صالح. أعد مسح الصفحة.' };
+    if (kind === 'fill' && protectedElements.has(el)) return { ok: false, error: 'استخدم الإدخال الآمن.' };
+    if (preparedActions.size >= 100) return { ok: false, error: 'أعد مسح الصفحة.' };
+    const token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+    const snapshot = actionSnapshot(el, kind);
+    preparedActions.set(token, { el, kind, snapshot, createdAt: Date.now() });
+    return { ok: true, token, label: resolveElementLabel(el) || (el.innerText || '').slice(0, 80) || `#${id}`,
+      origin: location.origin, kind,
+      destination: kind === 'click' ? String(el.href || el.form?.action || '').slice(0, 2048) : '',
+      inputType: String(el.type || 'text').toLowerCase() };
+  }
+
+  function executePreparedAction({ token, value, visualHighlight }) {
+    const prepared = preparedActions.get(token);
+    preparedActions.delete(token);
+    if (!prepared || Date.now() - prepared.createdAt > 300000 ||
+      !validActionTarget(prepared.el, prepared.kind) ||
+      actionSnapshot(prepared.el, prepared.kind) !== prepared.snapshot) {
+      return { ok: false, error: 'تغير العنصر أو الصفحة. أعد المسح والتأكيد.' };
+    }
+    const el = prepared.el;
+    // Use a short-lived isolated reference, never a page-controlled selector.
+    const id = '__prepared_' + token;
+    agentElements.set(id, el);
+    activeActionGuard = () => findAgentElement(id) === el && validActionTarget(el, prepared.kind) &&
+      actionSnapshot(el, prepared.kind) === prepared.snapshot;
     try {
-      return document.querySelector(`[data-agent-id="${CSS.escape(String(id))}"]`);
-    } catch (_) {
-      return null;
+      if (prepared.kind === 'secure') return handleFillSecureFields({
+        fields: [{ agent_id: id, value, label: resolveElementLabel(el) }], visualHighlight
+      });
+      if (prepared.kind === 'fill') return handleFillInput({ id, value, visualHighlight });
+      if (prepared.kind === 'check') return handleToggleCheckbox({ id, checked: value === true, visualHighlight });
+      if (prepared.kind === 'select') return handleSelectOption({ id, valueOrText: value, visualHighlight });
+      if (prepared.kind === 'click') return handleClickElement({ id, visualHighlight });
+      return { ok: false };
+    } finally {
+      activeActionGuard = null;
+      agentElements.delete(id);
     }
   }
 
@@ -833,6 +876,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.focus();
+    verifyActiveAction();
 
     if (el.getAttribute('contenteditable') === 'true') {
       el.textContent = strVal;
@@ -968,8 +1012,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       }
 
       setNativeValueAndDispatch(el, item.value || '');
-      // Mark protected so subsequent scan_interactive_elements NEVER reads back its value
-      el.setAttribute('data-nova-protected', 'true');
+      protectedElements.add(el);
       const label = item.label || resolveElementLabel(el) || `#${item.agent_id}`;
       filledLabels.push(label);
 
@@ -992,12 +1035,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     const target = String(valueOrText || '').trim().toLowerCase();
+    if (!target) return { ok: false, error: 'اختر قيمة غير فارغة.' };
     const options = Array.from(el.options);
-    let matched =
-      options.find((o) => o.value.trim().toLowerCase() === target) ||
-      options.find((o) => (o.text || '').trim().toLowerCase() === target) ||
-      options.find((o) => (o.text || '').trim().toLowerCase().includes(target)) ||
-      options.find((o) => o.value.trim().toLowerCase().includes(target));
+    const matches = options.filter(o => !o.disabled &&
+      (o.value.trim().toLowerCase() === target || (o.text || '').trim().toLowerCase() === target));
+    const matched = matches.length === 1 ? matches[0] : null;
 
     if (!matched) {
       return {
@@ -1010,6 +1052,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.focus();
 
+    verifyActiveAction();
     const prevValue = el.value;
     const desc = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value');
     if (desc && typeof desc.set === 'function') {
@@ -1041,6 +1084,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.focus();
 
+    verifyActiveAction();
     const desired = Boolean(checked);
     const label = resolveElementLabel(el) || `#${id}`;
 
@@ -1069,7 +1113,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (visualHighlight) {
       showVisualHighlight(el, `${desired ? 'تم التفعيل' : 'تم الإلغاء'} • ${label.slice(0, 22)}`, 'cobalt');
     }
-    return { ok: true, id, label, checked: desired };
+    const actual = el.tagName === 'INPUT' ? el.checked : el.getAttribute('aria-checked') === 'true';
+    return { ok: actual === desired, id, label, checked: actual };
   }
 
   function handleInspectForSafety({ id }) {
@@ -1125,16 +1170,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       showVisualHighlight(el, `تم النقر • ${label}`, 'cobalt');
     }
 
-    try {
-      el.focus();
-      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
-      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-      el.click();
-    } catch (_) {
-      el.click();
-    }
+    el.focus();
+    verifyActiveAction();
+    el.click();
 
     return { ok: true, id, clickedLabel: label };
   }
@@ -1181,23 +1219,14 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let quickAskHistory = [];
   let quickAskBusy = false;
 
-  // Load Quick Ask preference
-  try {
-    chrome.storage.local.get(['nova_settings'], (res) => {
-      if (res && res.nova_settings && typeof res.nova_settings.quickAskEnabled === 'boolean') {
-        quickAskEnabled = res.nova_settings.quickAskEnabled;
-      }
-    });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.nova_settings && changes.nova_settings.newValue) {
-        const val = changes.nova_settings.newValue.quickAskEnabled;
-        if (typeof val === 'boolean') {
-          quickAskEnabled = val;
-          if (!quickAskEnabled) hideFloatingBadge();
-        }
-      }
-    });
-  } catch (_) {}
+  async function refreshQuickAskPreference() {
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'GET_CONTENT_PREF' });
+      quickAskEnabled = Boolean(res && res.quickAskEnabled);
+      if (!quickAskEnabled) hideFloatingBadge();
+    } catch (_) { quickAskEnabled = false; }
+  }
+  refreshQuickAskPreference();
 
   const SHADOW_STYLES = `
     :host {
@@ -2400,8 +2429,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       return;
     }
 
-    // Always sync highlighted text to the Side Panel live
-    notifySidePanelSelection(text);
+    // Selection stays local until the user explicitly asks through Quick Ask.
+    refreshQuickAskPreference();
 
     if (!quickAskEnabled) return;
 
@@ -2512,6 +2541,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         e.preventDefault();
         e.stopPropagation();
         dragging = true;
+        curRect = null;
         startX = e.clientX;
         startY = e.clientY;
         overlay.classList.add('dragging');
@@ -2567,8 +2597,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   // 6. Content Script Message Listener
   // =========================================================================
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!message || !message.type) return false;
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (sender?.id !== chrome.runtime.id || !message || !message.type) return false;
 
     try {
       switch (message.type) {
@@ -2596,40 +2626,17 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           sendResponse(scanInteractiveElements(message.offset || 0));
           return false;
 
-        case 'BATCH_ACTIONS':
-          sendResponse(handleBatchActions(message));
+        case 'PREPARE_AGENT_ACTION':
+          sendResponse(prepareAgentAction(message));
           return false;
 
-        case 'FILL_INPUT':
-          sendResponse(handleFillInput(message));
+        case 'EXECUTE_PREPARED_ACTION':
+          sendResponse(executePreparedAction(message));
           return false;
 
-        case 'FILL_FORM_BATCH':
-          sendResponse(handleFillFormBatch(message));
-          return false;
-
-        case 'FILL_SECURE_FIELDS':
-          sendResponse(handleFillSecureFields(message));
-          return false;
-
-        case 'SELECT_OPTION':
-          sendResponse(handleSelectOption(message));
-          return false;
-
-        case 'TOGGLE_CHECKBOX':
-          sendResponse(handleToggleCheckbox(message));
-          return false;
-
-        case 'INSPECT_ELEMENT_FOR_SAFETY':
-          sendResponse(handleInspectForSafety(message));
-          return false;
-
-        case 'HIGHLIGHT_SAFETY_TARGET':
-          sendResponse(setSafetyTargetHighlight(message.id, message.active));
-          return false;
-
-        case 'CLICK_ELEMENT':
-          sendResponse(handleClickElement(message));
+        case 'DISCARD_PREPARED_ACTION':
+          preparedActions.delete(String(message.token || ''));
+          sendResponse({ ok: true });
           return false;
 
         case 'SCROLL_PAGE':
