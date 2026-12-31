@@ -132,6 +132,11 @@ server.listen(0, 'localhost', async () => {
     assert.ok(plainSelect, JSON.stringify(scan.elements.filter(e => e.tag === 'button')));
     assert.ok(native && custom);
     assert.match(native.matchPrompt, /Mercury/);
+    const positioned = await send({ type: 'POSITION_VISUAL_CONTEXT', id: custom.id, figureIndex: -1 });
+    assert.equal(positioned.ok, true);
+    assert.match(positioned.questionText, /Venus/);
+    assert.ok(positioned.figureCount > 0);
+    assert.equal((await send({ type: 'POSITION_VISUAL_CONTEXT', id: custom.id, figureIndex: 0 })).ok, true);
     assert.ok(scan.radioSummary.unanswered >= 4);
     assert.equal(purple.type, 'radio');
     assert.equal(yellow.type, 'custom-choice');

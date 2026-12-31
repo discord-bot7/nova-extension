@@ -795,6 +795,36 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return (copy.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   }
 
+  function positionVisualContext(id, figureIndex = -1) {
+    const target = findAgentElement(id);
+    if (!target || !isElementVisible(target)) return { ok: false, error: 'أعد مسح السؤال أولاً.' };
+    const scope = target.closest('fieldset, .q-card, .question, [class*="question" i], tr, .match-row, .matching-row') ||
+      target.parentElement?.parentElement || target;
+    const doc = target.ownerDocument;
+    const candidates = Array.from(new Set([
+      ...scope.querySelectorAll('img, svg, canvas, [role="img"], iframe'),
+      ...doc.querySelectorAll('figure img, figure svg, figure canvas, img, svg, canvas, [role="img"], iframe')
+    ])).filter(el => {
+      if (!isElementVisible(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width >= 80 && r.height >= 45;
+    });
+    const targetRect = target.getBoundingClientRect();
+    const distance = el => {
+      const r = el.getBoundingClientRect();
+      return (scope.contains(el) ? 0 : 10000) + Math.abs((r.top + r.bottom - targetRect.top - targetRect.bottom) / 2);
+    };
+    candidates.sort((a, b) => distance(a) - distance(b));
+    const figures = candidates.slice(0, 2);
+    const destination = figureIndex < 0 ? scope : figures[figureIndex];
+    if (!destination) return { ok: false, error: 'لم يُعثر على شكل مرئي قريب.' };
+    const positioned = figureIndex < 0 && scope.getBoundingClientRect().height > window.innerHeight * 0.8 ? target : destination;
+    positioned.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const copy = scope.cloneNode(true);
+    copy.querySelectorAll('input, textarea, select, button, script, style, [contenteditable], [hidden], [aria-hidden="true"]').forEach(n => n.remove());
+    return { ok: true, figureCount: figures.length, questionText: (copy.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 1600) };
+  }
+
   function isDropTarget(el) {
     return el.hasAttribute('data-dropzone') || el.hasAttribute('data-drop-target') ||
       el.hasAttribute('ondrop') || el.hasAttribute('aria-dropeffect') ||
@@ -3165,6 +3195,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
         case 'READ_SELECT_OPTIONS':
           sendResponse(readSelectOptions(message.id, message.offset));
+          return false;
+
+        case 'POSITION_VISUAL_CONTEXT':
+          sendResponse(positionVisualContext(message.id, Number.isInteger(message.figureIndex) ? message.figureIndex : -1));
           return false;
 
         case 'PREPARE_AGENT_ACTION':

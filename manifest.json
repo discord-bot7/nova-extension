@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Nova",
   "short_name": "Nova",
-  "version": "2.3.4",
+  "version": "2.3.5",
   "description": "مساعد متصفح ذكي بالذكاء الاصطناعي (Gemini API) للتحكم بالصفحات، التلخيص، الرؤية البصرية، والتعبئة الآمنة.",
   "icons": {
     "16": "icons/icon16.png",

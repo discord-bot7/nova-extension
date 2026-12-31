@@ -45,6 +45,29 @@ const { background } = require('./helpers.cjs');
   assert.equal(visionCalls, 1);
   {
     const send = chrome.tabs.sendMessage;
+    const oldCapture = chrome.tabs.captureVisibleTab, oldVision = ctx.callGeminiApi;
+    let shots = 0;
+    chrome.tabs.sendMessage = async (id, msg) => msg.type === 'POSITION_VISUAL_CONTEXT'
+      ? { ok: true, figureCount: 1, questionText: 'Find the length' } : send(id, msg);
+    chrome.tabs.captureVisibleTab = async () => { shots++; return 'data:image/png;base64,QUJD'; };
+    ctx.callGeminiApi = async request => {
+      assert.equal(request.contents[0].parts.filter(p => p.inlineData).length, 2);
+      return { candidates: [{ content: { parts: [{ text: 'Length 4 m' }] } }] };
+    };
+    const visual = ctx.executeAgentTool('c', 1, 'inspect_question_visual', { id: '42', question: 'Read geometry' }, { apiKey: 'fake' }, run);
+    await waitForGate();
+    assert.equal(shots, 0);
+    run.resolveGate(true);
+    const result = await visual;
+    assert.equal(result.imageCount, 2);
+    assert.equal(shots, 2);
+    assert.equal(result.description, 'Length 4 m');
+    chrome.tabs.sendMessage = send;
+    chrome.tabs.captureVisibleTab = oldCapture;
+    ctx.callGeminiApi = oldVision;
+  }
+  {
+    const send = chrome.tabs.sendMessage;
     const order = [];
     chrome.tabs.sendMessage = async (id, msg) => {
       if (msg.type === 'EXECUTE_PREPARED_ACTION') order.push('open');
