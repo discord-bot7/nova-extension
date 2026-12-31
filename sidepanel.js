@@ -808,8 +808,13 @@ function buildMessageElement(msg) {
   if (typeof msg.durationMs === 'number' && msg.durationMs > 0) {
     const durPill = document.createElement('span');
     durPill.className = 'msg-duration-pill';
-    durPill.textContent = `⏱ ${formatDurationArabic(msg.durationMs)}`;
-    durPill.title = 'الوقت المستغرق لتوليد الرد';
+    const shortMdl = msg.model ? msg.model.replace(/^gemini-/i, '') : '';
+    durPill.textContent = msg.failedOver && shortMdl
+      ? `⚡ ${formatDurationArabic(msg.durationMs)} • ${shortMdl}`
+      : `⏱ ${formatDurationArabic(msg.durationMs)}`;
+    durPill.title = msg.failedOver
+      ? `تم التبديل الفوري إلى ${msg.model} لتفادي زحام الطلبات`
+      : `الوقت المستغرق (${msg.model || 'Gemini'})`;
     brand.appendChild(durPill);
   }
 

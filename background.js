@@ -833,23 +833,43 @@ function resolveThinkingConfig(model, mode, hasImages = false, needsMathReasonin
   return null;
 }
 
-async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools, mode = 'chat', hasImages = false, fastGreeting = false, signal, onRetryWait = null }) {
-  const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+function buildFallbackModelList(settings, primaryModel) {
+  const cached = Array.isArray(settings.availableModels) ? settings.availableModels.map((m) => m.id) : [];
+  const candidates = [...cached, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const unique = [];
+  for (const id of candidates) {
+    if (!id || id === primaryModel || unique.includes(id)) continue;
+    unique.push(id);
+  }
+  // Prefer fast Flash / Flash-Lite models first for instant zero-wait failover
+  unique.sort((a, b) => {
+    const score = (id) => {
+      const l = id.toLowerCase();
+      if (l === 'gemini-2.5-flash') return 100;
+      if (l === 'gemini-2.5-flash-lite') return 95;
+      if (l.includes('flash-lite')) return 85;
+      if (l.includes('flash')) return 80;
+      return 40;
+    };
+    return score(b) - score(a);
+  });
+  return unique.slice(0, 3);
+}
 
+async function callGeminiApi({ apiKey, model, fallbackModels = [], systemInstruction, contents, tools, mode = 'chat', hasImages = false, fastGreeting = false, signal, onRetryWait = null, onFailover = null }) {
   const needsMathReasoning = fastGreeting ? false : detectMathOrNumericContent(contents);
   const baseTemp = (hasImages || needsMathReasoning) ? 0.15 : 0.3;
 
-  const generationConfig = {
-    temperature: baseTemp
-  };
+  const modelQueue = [model, ...fallbackModels.filter((m) => m && m !== model)];
+  let queueIdx = 0;
+  let activeModel = modelQueue[0];
 
-  const thinkingConfig = resolveThinkingConfig(model, mode, hasImages, needsMathReasoning, fastGreeting);
-  if (thinkingConfig) {
-    generationConfig.thinkingConfig = thinkingConfig;
-  }
+  const getThinkingFor = (mdl) => resolveThinkingConfig(mdl, mode, hasImages, needsMathReasoning, fastGreeting);
+  let includeThinking = Boolean(getThinkingFor(activeModel));
 
-  const buildBody = (includeThinking) => {
-    const gc = includeThinking ? generationConfig : { temperature: baseTemp };
+  const buildBody = (mdl, useThinking) => {
+    const tc = useThinking ? getThinkingFor(mdl) : null;
+    const gc = tc ? { temperature: baseTemp, thinkingConfig: tc } : { temperature: baseTemp };
     const b = { contents, generationConfig: gc };
     if (systemInstruction) {
       b.systemInstruction = { parts: [{ text: systemInstruction }] };
@@ -860,16 +880,16 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
     return b;
   };
 
-  let includeThinking = Boolean(thinkingConfig);
   let retries429 = 0;
-  const max429Retries = 2;
+  const max429Retries = 1;
   let lastErrorMsg = 'تعذّر الحصول على استجابة من Gemini API.';
 
-  for (let loopGuard = 0; loopGuard < 5; loopGuard++) {
+  for (let loopGuard = 0; loopGuard < 8; loopGuard++) {
+    const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(activeModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildBody(includeThinking)),
+      body: JSON.stringify(buildBody(activeModel, includeThinking)),
       signal
     });
 
@@ -884,31 +904,46 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
     }
 
     if (response.ok && json && typeof json === 'object') {
+      json._usedModel = activeModel;
+      json._failedOver = activeModel !== model;
       return json;
     }
 
     const apiMsg = json && json.error && json.error.message ? json.error.message : `HTTP ${response.status}`;
     lastErrorMsg = apiMsg;
 
-    // Safe fallback if a specific model rejects thinkingConfig / thinkingLevel / thinkingBudget (does NOT burn 429 retries)
+    // Safe fallback if a specific model rejects thinkingConfig / thinkingLevel / thinkingBudget
     if (response.status === 400 && includeThinking && /(thinking|unknown name|invalid value)/i.test(apiMsg)) {
       includeThinking = false;
       continue;
     }
 
     if (response.status === 429) {
-      // Distinguish hard zero-quota (model not enabled on free tier) vs transient per-minute rate limit
-      if (/limit:\s*0\b/i.test(apiMsg)) {
+      const isHardZero = /limit:\s*0\b/i.test(apiMsg);
+
+      // Instant zero-wait failover to next verified working model (each Gemini model has its own independent RPM quota!)
+      if (queueIdx + 1 < modelQueue.length) {
+        const prevModel = activeModel;
+        queueIdx++;
+        activeModel = modelQueue[queueIdx];
+        includeThinking = Boolean(getThinkingFor(activeModel));
+        if (typeof onFailover === 'function') {
+          onFailover(prevModel, activeModel);
+        }
+        continue;
+      }
+
+      if (isHardZero) {
         throw new Error(`الموديل "${model}" غير متاح ضمن الحصة الحالية لمفتاحك (limit: 0). بدّل إلى gemini-2.5-flash أو gemini-2.5-flash-lite من أعلى الدردشة، أو فعّل الفوترة (Billing) لمشروع المفتاح في Google AI Studio.`);
       }
 
-      // Parse suggested retry delay if provided (e.g. "Please retry in 8.5s" or Retry-After header)
+      // Only wait if ALL fallback models were also rate-limited AND wait is short (<= 8s)
       const retryMatch = apiMsg.match(/retry in\s+([\d.]+)\s*s/i);
       const retryHeader = Number(response.headers.get('Retry-After')) || 0;
       const suggestedSec = retryMatch ? Math.ceil(Number(retryMatch[1])) : retryHeader;
-      const waitSec = suggestedSec > 0 ? suggestedSec : (retries429 === 0 ? 6 : 12);
+      const waitSec = suggestedSec > 0 ? suggestedSec : 5;
 
-      if (retries429 < max429Retries && waitSec <= 18) {
+      if (retries429 < max429Retries && waitSec <= 8) {
         retries429++;
         if (typeof onRetryWait === 'function') {
           onRetryWait(waitSec);
@@ -917,8 +952,8 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
         continue;
       }
 
-      const waitHint = suggestedSec > 0 ? ` انتظر نحو ${suggestedSec} ثانية` : ' انتظر 30–60 ثانية';
-      throw new Error(`تم تجاوز حد الطلبات المؤقت للموديل "${model}".${waitHint} أو بدّل مؤقتاً إلى gemini-2.5-flash-lite من أعلى الدردشة.`);
+      const waitHint = suggestedSec > 0 ? ` انتظر نحو ${suggestedSec} ثانية` : ' انتظر 20–30 ثانية';
+      throw new Error(`جميع الموديلات السريعة وصلت لحد الدقيقة المؤقت.${waitHint} وحاول مجدداً.`);
     }
 
     if (response.status === 400 && /API key/i.test(apiMsg)) {
@@ -928,7 +963,17 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
       throw new Error('لا تملك صلاحية استخدام هذا الموديل أو مفتاح API مقيّد.');
     }
     if (response.status === 404) {
-      throw new Error(`الموديل "${model}" غير موجود. تحقّق من اسم الموديل في الإعدادات.`);
+      if (queueIdx + 1 < modelQueue.length) {
+        const prevModel = activeModel;
+        queueIdx++;
+        activeModel = modelQueue[queueIdx];
+        includeThinking = Boolean(getThinkingFor(activeModel));
+        if (typeof onFailover === 'function') {
+          onFailover(prevModel, activeModel);
+        }
+        continue;
+      }
+      throw new Error(`الموديل "${activeModel}" غير موجود. تحقّق من اسم الموديل في الإعدادات.`);
     }
     throw new Error(`خطأ من Gemini API: ${apiMsg}`);
   }
@@ -1498,6 +1543,8 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
   });
 
   let finalReplyText = '';
+  let usedModelForReply = model;
+  const fallbackModels = buildFallbackModelList(settings, model);
   let stepCount = 0;
   const executedActionLog = [];
   let hasExecutedWriteAction = false;
@@ -1557,6 +1604,7 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
       const apiResponse = await callGeminiApi({
         apiKey: settings.apiKey.trim(),
         model,
+        fallbackModels,
         systemInstruction,
         contents: session.geminiHistory,
         tools,
@@ -1564,6 +1612,9 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
         hasImages: hasAnyImages,
         fastGreeting,
         signal: runState.abortController.signal,
+        onFailover: (fromMdl, toMdl) => {
+          emitStep(tabId, runState, `ضغط مؤقت على ${fromMdl} — التبديل الفوري إلى ${toMdl}...`, 'info');
+        },
         onRetryWait: (sec) => {
           emitStep(tabId, runState, `حد الطلبات المؤقت — إعادة المحاولة تلقائياً خلال ${sec} ثانية...`, 'warning');
         }
@@ -1571,6 +1622,10 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
 
       if (!apiResponse || typeof apiResponse !== 'object') {
         throw new Error('لم تصل استجابة صالحة من Gemini API. حاول مجدداً.');
+      }
+
+      if (apiResponse._usedModel) {
+        usedModelForReply = apiResponse._usedModel;
       }
 
       // Accumulate usageMetadata tokens
@@ -1704,7 +1759,8 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
       role: 'assistant',
       text: finalReplyText,
       stepsSummary: runState.steps.filter((s) => s.stepType === 'success' || s.stepType === 'warning').map((s) => s.text),
-      model,
+      model: usedModelForReply,
+      failedOver: usedModelForReply !== model,
       durationMs: Math.max(100, Date.now() - runState.startedAt),
       timestamp: Date.now()
     });
@@ -1791,10 +1847,12 @@ async function handleQuickAskQuery(tabId, { prompt, selectedText, history }) {
   contents.push({ role: 'user', parts: [{ text: userText }] });
 
   const qaStart = Date.now();
+  const qaFallbacks = buildFallbackModelList(settings, model);
   try {
     const res = await callGeminiApi({
       apiKey: settings.apiKey.trim(),
       model,
+      fallbackModels: qaFallbacks,
       systemInstruction,
       contents,
       tools: null,
