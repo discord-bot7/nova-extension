@@ -144,7 +144,7 @@ server.listen(0, 'localhost', async () => {
       return send({ type: 'EXECUTE_PREPARED_ACTION', token: p.token, value, visualHighlight: false });
     };
     assert.equal((await perform('check', blue.id, {}, true)).ok, true);
-    assert.equal((await perform('click', green.id)).ok, true);
+    assert.equal((await perform('pointer', green.id)).ok, true);
     assert.equal((await perform('click', yellow.id)).ok, true);
     assert.equal((await perform('check', purple.id, {}, true)).verified, true);
     assert.equal((await perform('check', plain.id, {}, true)).verified, true);

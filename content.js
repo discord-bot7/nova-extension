@@ -1122,6 +1122,10 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const tag = el.tagName.toLowerCase();
     const type = String(el.type || '').toLowerCase();
     const role = el.getAttribute('role');
+    if (kind === 'pointer') return (validActionTarget(el, 'click') || validActionTarget(el, 'check') ||
+      validActionTarget(el, 'openSelect')) &&
+      !(tag === 'button' && el.type === 'submit' && el.form) &&
+      !(tag === 'input' && ['submit', 'image', 'reset'].includes(type));
     if (kind === 'click' && discoveredSelectOptions.has(el) &&
       ((tag === 'button' && el.type === 'submit' && el.form) || (tag === 'a' && el.hasAttribute('href')))) return false;
     if (kind === 'openSelect') return tag !== 'select' && isSelectTrigger(el) &&
@@ -1228,24 +1232,32 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         const result = handleSelectOption({ id, optionIndex: prepared.optionIndex, visualHighlight });
         return verifyNativeSelect(el, prepared.optionIndex, result);
       }
-      if (prepared.kind === 'click' && discoveredSelectOptions.has(el)) {
+      if (['click', 'pointer'].includes(prepared.kind) && discoveredSelectOptions.has(el)) {
         const owner = prepared.optionOwner;
         if (owner) openedSelectTriggers.delete(owner);
         const expected = (el.innerText || el.textContent || '').trim();
-        el.scrollIntoView({ block: 'nearest' });
-        verifyActiveAction();
-        const view = el.ownerDocument.defaultView;
-        for (const type of ['mousedown', 'mouseup']) {
-          if (!el.isConnected || !owner?.isConnected ||
-            actionSnapshot(owner, 'selectOwner') !== prepared.ownerSnapshot) break;
-          verifyActiveAction();
-          el.dispatchEvent(new view.MouseEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0 }));
-        }
-        if (el.isConnected && owner?.isConnected && actionSnapshot(owner, 'selectOwner') === prepared.ownerSnapshot) {
-          verifyActiveAction();
-          el.click();
-        }
+        const guard = () => el.isConnected && owner?.isConnected &&
+          actionSnapshot(owner, 'selectOwner') === prepared.ownerSnapshot && activeActionGuard();
+        const clicked = virtualPointerClick(el, guard);
+        if (!clicked) return { ok: false, error: 'تعذر الوصول إلى الخيار بالمؤشر. أعد المسح.' };
         return verifyCustomSelect(el, owner, expected);
+      }
+      if (prepared.kind === 'pointer') {
+        const choice = associatedChoice(el) || el;
+        const verification = validActionTarget(el, 'check') ? {
+          original: choice, root: choice.getRootNode(), name: choice.name || '',
+          value: choice.tagName === 'INPUT' ? choice.value : null, form: choice.form
+        } : null;
+        const wasChecked = typeof choice.checked === 'boolean' ? choice.checked : choice.getAttribute('aria-checked') === 'true';
+        if (!virtualPointerClick(el, () => activeActionGuard())) {
+          return { ok: false, error: 'العنصر محجوب أو تغير. أعد المسح.' };
+        }
+        if (verification) {
+          const radio = choice.type === 'radio' || choice.getAttribute('role') === 'radio';
+          const desired = radio ? true : !wasChecked;
+          return verifyChoiceAfterRender(verification, desired, { ok: true, pointer: true });
+        }
+        return { ok: true, pointer: true };
       }
       if (prepared.kind === 'click') return handleClickElement({ id, visualHighlight });
       if (prepared.kind === 'openSelect') {
@@ -1263,18 +1275,62 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
   }
 
+  function virtualPointerClick(el, guard, pressOnly = false) {
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    if (!guard()) return false;
+    const doc = el.ownerDocument, view = doc.defaultView;
+    const rect = el.getBoundingClientRect();
+    const x = (Math.max(0, rect.left) + Math.min(view.innerWidth, rect.right)) / 2;
+    const y = (Math.max(0, rect.top) + Math.min(view.innerHeight, rect.bottom)) / 2;
+    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= view.innerWidth || rect.top >= view.innerHeight) return false;
+    const root = el.getRootNode();
+    let hit = root.elementFromPoint?.(x, y) || doc.elementFromPoint(x, y);
+    while (hit?.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint?.(x, y);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+    if (!hit || !(hit === el || el.contains(hit))) return false;
+    const marker = doc.createElement('div');
+    marker.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;width:14px;height:14px;border:2px solid white;border-radius:50%;background:#356df3;box-shadow:0 0 0 2px #356df388;transform:translate(-50%,-50%);';
+    marker.style.left = x + 'px'; marker.style.top = y + 'px';
+    doc.documentElement.appendChild(marker);
+    setTimeout(() => marker.remove(), 650);
+    const target = hit;
+    const mouse = (type, buttons) => target.dispatchEvent(new view.MouseEvent(type, {
+      bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons
+    }));
+    const pointer = (type, buttons) => typeof view.PointerEvent !== 'function' || target.dispatchEvent(new view.PointerEvent(type, {
+      bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y,
+      button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true
+    }));
+    pointer('pointerover', 0); mouse('mouseover', 0);
+    pointer('pointermove', 0); mouse('mousemove', 0);
+    if (!guard()) return false;
+    pointer('pointerdown', 1); mouse('mousedown', 1);
+    pointer('pointerup', 0); mouse('mouseup', 0);
+    if (!el.isConnected) return true;
+    if (pressOnly) return true;
+    if (!guard()) return false;
+    // A coordinate-bearing click preserves native activation for form controls.
+    target.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, composed: true,
+      clientX: x, clientY: y, button: 0, buttons: 0, detail: 1 }));
+    return true;
+  }
+
   async function openSelectTrigger(el, snapshot) {
+    const current = readSelectOptions('', 0, el);
+    if (current.isOpen || current.options?.length) return { ok: true };
     const root = el.getRootNode();
     const baseline = Array.from(root.querySelectorAll(selectPopupSelector)).filter(isElementVisible);
     selectOpenBaselines.set(el, new Set(baseline));
     openedSelectTriggers.add(el);
-    // Some accessible widgets open on mousedown, including Material UI selects.
-    const view = el.ownerDocument.defaultView;
-    const unhandled = el.dispatchEvent(new view.MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true, button: 0, buttons: 1 }));
+    // Press through the virtual pointer before falling back to click activation.
+    const guard = () => validActionTarget(el, 'openSelect') && actionSnapshot(el, 'openSelect') === snapshot;
+    if (!virtualPointerClick(el, guard, true)) return { ok: false, error: 'القائمة محجوبة أمام المؤشر.' };
     await new Promise(resolve => setTimeout(resolve, 120));
     if (!el.isConnected || el.getAttribute('aria-expanded') === 'true') return { ok: true };
     if (readSelectOptions('', 0, el).options?.length) return { ok: true };
-    if (!unhandled) return { ok: true };
     const linked = (el.getAttribute('aria-controls') || el.getAttribute('aria-owns') || '').split(/\s+/).filter(Boolean);
     if (linked.some(key => {
       const node = el.getRootNode().getElementById?.(key) || el.ownerDocument.getElementById(key);
@@ -1299,7 +1355,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const displayed = (owner?.innerText || owner?.textContent || '').trim();
     const verified = Boolean(expected && ((option.isConnected && option.getAttribute('aria-selected') === 'true') ||
       (owner?.isConnected && (displayed.includes(expected) || (owner.tagName === 'INPUT' && owner.value === expected)))));
-    return { ok: true, verified, verificationRequired: !verified };
+    return { ok: verified, verified, verificationRequired: !verified,
+      error: verified ? undefined : 'لم يثبت الاختيار بعد النقر. أعد قراءة القائمة قبل المحاولة.' };
   }
 
   function handleMatchElements(source, target, guard) {
