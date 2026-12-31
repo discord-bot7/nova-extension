@@ -43,6 +43,46 @@ const { background } = require('./helpers.cjs');
   assert.equal((await vision).description, 'Triangle');
   assert.equal(captures, 1);
   assert.equal(visionCalls, 1);
+  {
+    const test = background();
+    const state = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(['https://example.test']), steps: [] };
+    let opened = false, executed = [];
+    const tokens = new Map();
+    test.chrome.tabs.sendMessage = async (_tab, msg) => {
+      if (msg.type === 'PING') return { ok: true };
+      if (msg.type === 'READ_SELECT_OPTIONS') {
+        const native = msg.id === '1';
+        return { ok: true, native, needsOpen: !native && !opened, isOpen: opened,
+          nextOffset: null, options: native ? [{ index: 1, text: 'Earth' }] :
+            opened ? [{ index: 0, text: 'Venus', optionId: 'opt' }] : [] };
+      }
+      if (msg.type === 'PREPARE_AGENT_ACTION') {
+        const token = String(tokens.size + 1);
+        tokens.set(token, msg);
+        return { ok: true, token, label: msg.id, context: 'Row ' + msg.id };
+      }
+      if (msg.type === 'EXECUTE_PREPARED_ACTION') {
+        const action = tokens.get(msg.token);
+        executed.push(action.kind);
+        if (action.kind === 'openSelect') opened = true;
+        if (action.kind === 'click') opened = false;
+        return { ok: true, verified: true };
+      }
+      return { ok: true };
+    };
+    const pending = test.ctx.executeAgentTool('c', 1, 'match_selects', {
+      matches: [{ id: '1', option_text: 'Earth' }, { id: '2', option_text: 'Venus' }]
+    }, {}, state);
+    for (let i = 0; i < 100 && !state.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+    assert.ok(state.resolveGate);
+    assert.deepEqual(executed, []);
+    state.resolveGate(true);
+    const result = await pending;
+    assert.equal(result.ok, true);
+    assert.equal(result.succeededCount, 2);
+    assert.deepEqual(executed, ['selectIndex', 'openSelect', 'click']);
+    assert.equal(test.ctx.exactSelectMatch([{ text: 'A' }, { text: 'a' }], 'A'), null);
+  }
   chrome.tabs.query = async () => [{ id: 2, url: 'https://other.test/' }];
   vision = ctx.executeAgentTool('c', 1, 'inspect_visible_page', { question: 'Read the figure' }, { apiKey: 'fake' }, run);
   await waitForGate();

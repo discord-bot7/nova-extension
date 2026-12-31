@@ -31,6 +31,9 @@ const fixture = `<!doctype html><title>Assessment fixture</title><main>
 <form id="rerender"><label><input type="radio" name="dynamic" value="a">Dynamic A</label><label><input type="radio" name="dynamic" value="b">Dynamic B</label></form>
 <div class="question"><label><input type="radio" name="reject" value="x" onchange="setTimeout(()=>this.checked=false,20)">Rejected</label></div>
 <iframe id="nested" title="Embedded assessment"></iframe>
+<table><tr><td>Match Mercury</td><td><select id="native"><option value="">Choose</option></select></td></tr>
+<tr><td>Match Venus</td><td><button type="button" id="trigger" role="combobox" aria-controls="popup" aria-expanded="false">Choose planet</button></td></tr></table>
+<ul id="popup" role="listbox" hidden><li role="option">Earth</li><li role="option">Venus</li><li role="option">Mars</li></ul>
 <div draggable="true" id="source">Water</div>
 <div data-dropzone id="destination" aria-label="Liquid" style="width:100px;height:50px">Liquid</div>
 <table><caption>Values</caption><tr><th>Item</th><th>Count</th></tr><tr><td>Apples</td><td>3</td></tr></table>
@@ -41,6 +44,14 @@ document.querySelector('#destination').addEventListener('dragover', e => e.preve
 document.querySelector('#destination').addEventListener('drop', e => { e.preventDefault(); document.body.dataset.dropped = e.dataTransfer.getData('text/plain'); });
 document.querySelector('#shadow').attachShadow({mode:'open'}).innerHTML = '<button type="button">Shadow choice</button>';
 document.querySelector('#nested').srcdoc = '<fieldset><legend>Embedded question</legend><label><input type="radio" name="embedded" value="a">Embedded A</label></fieldset>';
+for (let i = 1; i <= 20; i++) document.querySelector('#native').add(new Option('Planet ' + i, 'duplicate'));
+const trigger = document.querySelector('#trigger'), popup = document.querySelector('#popup');
+trigger.addEventListener('mousedown', () => { setTimeout(() => { popup.hidden = false; trigger.setAttribute('aria-expanded','true'); }, 30); });
+trigger.addEventListener('click', () => { if (trigger.getAttribute('aria-expanded') === 'true') { popup.hidden = true; trigger.setAttribute('aria-expanded','false'); } });
+popup.addEventListener('click', e => {
+  if (e.target.getAttribute('role') !== 'option') return;
+  trigger.textContent = e.target.textContent; popup.hidden = true; trigger.setAttribute('aria-expanded','false');
+});
 document.querySelector('#rerender').addEventListener('change', e => {
   const form = e.currentTarget, value = e.target.value;
   form.innerHTML = '<label><input type="radio" name="dynamic" value="a">Dynamic A</label><label><input type="radio" name="dynamic" value="b">Dynamic B</label>';
@@ -110,6 +121,10 @@ server.listen(0, 'localhost', async () => {
     const purple = byLabel('Purple'), embedded = byLabel('Embedded A'), dynamic = byLabel('Dynamic A'), dynamicB = byLabel('Dynamic B'), rejected = byLabel('Rejected');
     const plain = byLabel('Plain answer');
     const visible = byLabel('Visible answer');
+    const native = scan.elements.find(e => e.tag === 'select');
+    const custom = scan.elements.find(e => e.tag === 'button' && e.canInspectSelect);
+    assert.ok(native && custom);
+    assert.match(native.matchPrompt, /Mercury/);
     assert.ok(scan.radioSummary.unanswered >= 4);
     assert.equal(purple.type, 'radio');
     assert.equal(yellow.type, 'custom-choice');
@@ -134,8 +149,21 @@ server.listen(0, 'localhost', async () => {
     const rebound = await send({ type: 'EXECUTE_PREPARED_ACTION', token: pendingB.token, value: true, visualHighlight: false });
     assert.equal(rebound.verified, true, JSON.stringify(rebound));
     assert.equal((await perform('check', rejected.id, {}, true)).ok, false);
+    const readOptions = id => send({ type: 'READ_SELECT_OPTIONS', id });
+    const nativeOptions = await readOptions(native.id);
+    assert.equal(nativeOptions.options[20].text, 'Planet 20');
+    const nativePrep = await send({ type: 'PREPARE_AGENT_ACTION', kind: 'selectIndex', id: native.id, optionIndex: 20 });
+    assert.equal(nativePrep.ok, true);
+    assert.equal((await send({ type: 'EXECUTE_PREPARED_ACTION', token: nativePrep.token, visualHighlight: false })).verified, true);
+    assert.equal((await readOptions(custom.id)).needsOpen, true);
+    assert.equal((await perform('openSelect', custom.id)).ok, true);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const customOptions = await readOptions(custom.id);
+    assert.equal(customOptions.options.length, 3);
+    const chosen = await perform('click', customOptions.options[1].optionId);
+    assert.equal(chosen.verified, true, JSON.stringify(chosen));
     const page = await send({ type: 'GET_PAGE_CONTENT' });
-    assert.equal(page.tables[0].rows[1][1].text, '3');
+    assert.equal(page.tables.find(t => t.caption === 'Values').rows[1][1].text, '3');
     assert.ok(page.figures.some(f => f.description === 'Triangle'));
     const bad = await send({ type: 'PREPARE_AGENT_ACTION', kind: 'match', id: source.id, targetId: green.id });
     assert.equal(bad.ok, false);
