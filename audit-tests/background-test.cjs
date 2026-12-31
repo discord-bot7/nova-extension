@@ -1,0 +1,24 @@
+const assert = require('node:assert/strict');
+const { background } = require('./helpers.cjs');
+(async () => {
+  const { ctx, route, calls } = background();
+  assert.equal((await route({ type: 'CLEAR_CONVERSATION' }, { id: 'test', tab: { id: 1 }, url: 'https://example.test/' })).ok, false);
+  assert.equal((await route({ type: 'GET_CONTENT_PREF' }, { id: 'test', tab: { id: 1 }, url: 'https://example.test/' })).ok, true);
+  await assert.rejects(ctx.resolveTargetTabId(99), /أُغلق/);
+  const run = { abortController: new AbortController(), targetTabId: 1, targetOrigin: 'https://example.test', readOrigins: new Set(), steps: [] };
+  const pending = ctx.executeAgentTool('c', 1, 'click_element', { id: '1' }, {}, run);
+  for (let i = 0; i < 100 && !run.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+  assert.ok(run.resolveGate);
+  assert.equal(calls.some(c => c.type === 'EXECUTE_PREPARED_ACTION'), false);
+  run.resolveGate(false);
+  assert.equal((await pending).cancelled_by_user, true);
+  assert.equal(calls.some(c => c.type === 'EXECUTE_PREPARED_ACTION'), false);
+  const approved = ctx.executeAgentTool('c', 1, 'click_element', { id: '1' }, {}, run);
+  for (let i = 0; i < 100 && !run.resolveGate; i++) await new Promise(r => setTimeout(r, 1));
+  run.resolveGate(true);
+  assert.equal((await approved).ok, true);
+  assert.equal(calls.filter(c => c.type === 'EXECUTE_PREPARED_ACTION').length, 1);
+  assert.equal(ctx.isPrivateHost('127.0.0.1'), true);
+  assert.equal(ctx.isPrivateHost('[::1]'), true);
+  console.log('PASS sender isolation, tab binding, approval and private hosts');
+})().catch(e => { console.error(e); process.exitCode = 1; });
