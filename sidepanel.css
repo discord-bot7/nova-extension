@@ -899,17 +899,74 @@ button, input, textarea, select {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+.msg-user-wrap {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+
 .msg-bubble-user {
   background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
   color: #FFFFFF;
   padding: 10px 14px;
   border-radius: 16px 16px 5px 16px;
-  max-width: 90%;
+  max-width: calc(100% - 84px);
   font-size: 13.5px;
   line-height: 1.6;
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.22);
   word-break: break-word;
   white-space: pre-wrap;
+}
+
+.msg-user-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border-default);
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--ink-secondary);
+  border-radius: var(--radius-pill);
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  transform: translateX(6px) scale(0.92);
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-spring),
+              transform 200ms var(--ease-spring),
+              background-color 150ms ease,
+              border-color 150ms ease,
+              color 150ms ease;
+}
+
+.msg-row.user:hover .msg-user-copy-btn,
+.msg-row.user:focus-within .msg-user-copy-btn,
+.msg-user-copy-btn.copied {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+.msg-user-copy-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+  transform: translateY(-1px) scale(1.03);
+}
+
+.msg-user-copy-btn:active {
+  transform: scale(0.95);
+}
+
+.msg-user-copy-btn.copied {
+  background: var(--emerald-soft);
+  border-color: var(--emerald-border);
+  color: var(--emerald);
 }
 
 .msg-user-imgs-grid {

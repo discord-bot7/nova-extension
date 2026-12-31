@@ -720,6 +720,29 @@ function renderWelcomeState() {
   return wrap;
 }
 
+async function copyTextSafely(text) {
+  const value = String(text || '');
+  if (!value) return false;
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch (_) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (__) {
+      return false;
+    }
+  }
+}
+
 function buildMessageElement(msg) {
   if (msg.role === 'divider') {
     const div = document.createElement('div');
@@ -749,6 +772,9 @@ function buildMessageElement(msg) {
   if (msg.role === 'user') {
     const row = document.createElement('div');
     row.className = 'msg-row user';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'msg-user-wrap';
 
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble-user';
@@ -781,7 +807,45 @@ function buildMessageElement(msg) {
     txt.textContent = msg.text || '';
     bubble.appendChild(txt);
 
-    row.appendChild(bubble);
+    wrap.appendChild(bubble);
+
+    const copyTextPayload = (msg.text && msg.text.trim()) ? msg.text : (msg.selectedQuote || '');
+    if (copyTextPayload) {
+      const userCopyBtn = document.createElement('button');
+      userCopyBtn.type = 'button';
+      userCopyBtn.className = 'msg-user-copy-btn';
+      userCopyBtn.title = 'نسخ رسالتك';
+      userCopyBtn.setAttribute('aria-label', 'نسخ رسالتك');
+      userCopyBtn.appendChild(Icons.copy(12));
+      const copyLbl = document.createElement('span');
+      copyLbl.textContent = 'نسخ';
+      userCopyBtn.appendChild(copyLbl);
+
+      let resetTimer = null;
+      userCopyBtn.addEventListener('click', async () => {
+        const ok = await copyTextSafely(copyTextPayload);
+        if (!ok) return;
+        clearTimeout(resetTimer);
+        userCopyBtn.classList.add('copied');
+        userCopyBtn.textContent = '';
+        userCopyBtn.appendChild(Icons.check(12));
+        const done = document.createElement('span');
+        done.textContent = 'تم النسخ';
+        userCopyBtn.appendChild(done);
+        resetTimer = setTimeout(() => {
+          userCopyBtn.classList.remove('copied');
+          userCopyBtn.textContent = '';
+          userCopyBtn.appendChild(Icons.copy(12));
+          const reset = document.createElement('span');
+          reset.textContent = 'نسخ';
+          userCopyBtn.appendChild(reset);
+        }, 1500);
+      });
+
+      wrap.appendChild(userCopyBtn);
+    }
+
+    row.appendChild(wrap);
     return row;
   }
 

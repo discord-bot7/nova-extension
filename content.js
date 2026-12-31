@@ -1556,8 +1556,16 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       animation: qaMsgIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
-    .qa-user-bubble {
+    .qa-user-row {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 6px;
       align-self: flex-start;
+      max-width: 100%;
+      animation: qaMsgIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .qa-user-bubble {
       background: #EFF6FF;
       color: #1E3A8A;
       border: 1px solid #DBEAFE;
@@ -1565,8 +1573,48 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       padding: 8px 12px;
       font-size: 12.5px;
       font-weight: 500;
-      max-width: 90%;
-      animation: qaMsgIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      max-width: calc(100% - 82px);
+      word-break: break-word;
+    }
+
+    .qa-user-copy {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      color: #475569;
+      border-radius: 999px;
+      padding: 3px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      opacity: 0;
+      transform: translateX(5px) scale(0.92);
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .qa-user-row:hover .qa-user-copy,
+    .qa-user-row:focus-within .qa-user-copy,
+    .qa-user-copy.copied {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .qa-user-copy:hover {
+      background: #EFF6FF;
+      border-color: #BFDBFE;
+      color: #1D4ED8;
+    }
+
+    .qa-user-copy.copied {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #047857;
     }
 
     @keyframes qaMsgIn {
@@ -2079,10 +2127,46 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       input.value = '';
 
       if (quickAskHistory.length > 0 || !displayLabel) {
+        const userTextShown = displayLabel || cleanPrompt;
+        const userRow = document.createElement('div');
+        userRow.className = 'qa-user-row';
+
         const userChip = document.createElement('div');
         userChip.className = 'qa-user-bubble';
-        userChip.textContent = displayLabel || cleanPrompt;
-        thread.appendChild(userChip);
+        userChip.textContent = userTextShown;
+
+        const uCopy = document.createElement('button');
+        uCopy.type = 'button';
+        uCopy.className = 'qa-user-copy';
+        uCopy.title = 'نسخ رسالتك';
+        uCopy.appendChild(createCopyIcon(11));
+        const uLbl = document.createElement('span');
+        uLbl.textContent = 'نسخ';
+        uCopy.appendChild(uLbl);
+
+        uCopy.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(userTextShown);
+            uCopy.classList.add('copied');
+            uCopy.textContent = '';
+            uCopy.appendChild(createCheckIcon(11));
+            const okSpan = document.createElement('span');
+            okSpan.textContent = 'تم النسخ';
+            uCopy.appendChild(okSpan);
+            setTimeout(() => {
+              uCopy.classList.remove('copied');
+              uCopy.textContent = '';
+              uCopy.appendChild(createCopyIcon(11));
+              const resetSpan = document.createElement('span');
+              resetSpan.textContent = 'نسخ';
+              uCopy.appendChild(resetSpan);
+            }, 1500);
+          } catch (_) {}
+        });
+
+        userRow.appendChild(userChip);
+        userRow.appendChild(uCopy);
+        thread.appendChild(userRow);
       }
 
       const loader = document.createElement('div');
