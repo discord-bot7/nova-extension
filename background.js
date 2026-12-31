@@ -2232,6 +2232,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   const asyncHandle = async () => {
     switch (message.type) {
+      case 'GET_DEV_RELOAD_STATUS':
+        return { ok: true, busy: activeConvRuns.size > 0 || quickAskControllers.size > 0 };
       case 'REGISTER_SITE': {
         const tab = await chrome.tabs.get(message.tabId);
         const pattern = sitePattern(tab.url);

@@ -3088,6 +3088,61 @@ async function checkForGitHubUpdate() {
 const NOVA_UPDATER_HOST = 'com.nova_extension.updater';
 let novaUpdateInProgress = false;
 
+// Unpacked extensions can read their own files. Reload only after a change
+// remains stable across two checks and any active conversation has finished.
+const DEV_RELOAD_FILES = [
+  'manifest.json', 'background.js', 'content.js', 'storage.js',
+  'sidepanel.html', 'sidepanel.css', 'sidepanel.js',
+  'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png'
+];
+
+async function startLocalDevelopmentReload() {
+  try {
+    if ((await chrome.management.getSelf()).installType !== 'development' || !chrome.storage.session) return;
+    const key = 'nova_dev_file_fingerprint';
+    let candidate = '';
+    let checking = false;
+    const check = async () => {
+      if (checking || novaUpdateInProgress) return;
+      checking = true;
+      try {
+        const stamp = Date.now();
+        const hashes = await Promise.all(DEV_RELOAD_FILES.map(async (name) => {
+          const response = await fetch(chrome.runtime.getURL(name) + '?dev=' + stamp, { cache: 'no-store' });
+          if (!response.ok) throw new Error('Local file unavailable');
+          const hash = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
+          return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        }));
+        const fingerprint = hashes.join(':');
+        const saved = (await chrome.storage.session.get(key))[key];
+        if (!saved) {
+          await chrome.storage.session.set({ [key]: fingerprint });
+          return;
+        }
+        if (saved === fingerprint) { candidate = ''; return; }
+        if (candidate !== fingerprint) { candidate = fingerprint; return; }
+        if (isConvRunning || pendingGate || pendingSecureInput) return;
+        const status = await chrome.runtime.sendMessage({ type: 'GET_DEV_RELOAD_STATUS' });
+        if (!status?.ok || status.busy) return;
+        await chrome.storage.session.set({ [key]: fingerprint });
+        const previous = saved.split(':');
+        const changed = DEV_RELOAD_FILES.filter((_, index) => previous[index] !== hashes[index]);
+        if (changed.every((name) => ['sidepanel.html', 'sidepanel.css', 'sidepanel.js'].includes(name))) {
+          location.reload();
+        } else {
+          chrome.runtime.reload();
+        }
+      } catch (_) {
+        // A file may be temporarily unavailable while an editor saves it.
+      } finally {
+        checking = false;
+      }
+    };
+    await check();
+    setInterval(check, 5000);
+  } catch (_) {}
+}
+
 function updateSetupCommand() {
   const browser = document.getElementById('updaterBrowser').value;
   document.getElementById('updaterSetupCommand').value =
@@ -3165,6 +3220,7 @@ async function refreshNovaFromGitHub() {
 async function init() {
   if (handleOneTimeMicGrantTabIfNeeded()) return;
   bindEvents();
+  startLocalDevelopmentReload();
   connectBackgroundPort();
   await Promise.all([loadSettingsAndPrompts(), loadProfile(), loadSavedAnswers()]);
   await Promise.all([syncActiveBrowserTab(), refreshActiveConversation()]);
