@@ -861,9 +861,11 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
   };
 
   let includeThinking = Boolean(thinkingConfig);
-  const maxRetries = 2;
+  let retries429 = 0;
+  const max429Retries = 2;
+  let lastErrorMsg = 'تعذّر الحصول على استجابة من Gemini API.';
 
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+  for (let loopGuard = 0; loopGuard < 5; loopGuard++) {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -881,14 +883,15 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
       throw new Error('استجابة غير صالحة من Gemini API.');
     }
 
-    if (response.ok) {
+    if (response.ok && json && typeof json === 'object') {
       return json;
     }
 
     const apiMsg = json && json.error && json.error.message ? json.error.message : `HTTP ${response.status}`;
+    lastErrorMsg = apiMsg;
 
-    // Safe fallback if a specific model rejects thinkingConfig
-    if (response.status === 400 && includeThinking && /thinking/i.test(apiMsg)) {
+    // Safe fallback if a specific model rejects thinkingConfig / thinkingLevel / thinkingBudget (does NOT burn 429 retries)
+    if (response.status === 400 && includeThinking && /(thinking|unknown name|invalid value)/i.test(apiMsg)) {
       includeThinking = false;
       continue;
     }
@@ -903,9 +906,10 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
       const retryMatch = apiMsg.match(/retry in\s+([\d.]+)\s*s/i);
       const retryHeader = Number(response.headers.get('Retry-After')) || 0;
       const suggestedSec = retryMatch ? Math.ceil(Number(retryMatch[1])) : retryHeader;
-      const waitSec = suggestedSec > 0 ? suggestedSec : (attempt === 0 ? 6 : 12);
+      const waitSec = suggestedSec > 0 ? suggestedSec : (retries429 === 0 ? 6 : 12);
 
-      if (attempt < maxRetries && waitSec <= 18) {
+      if (retries429 < max429Retries && waitSec <= 18) {
+        retries429++;
         if (typeof onRetryWait === 'function') {
           onRetryWait(waitSec);
         }
@@ -928,6 +932,8 @@ async function callGeminiApi({ apiKey, model, systemInstruction, contents, tools
     }
     throw new Error(`خطأ من Gemini API: ${apiMsg}`);
   }
+
+  throw new Error(`تعذّر إكمال الطلب من Gemini API: ${lastErrorMsg}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1562,6 +1568,10 @@ async function handleSendChatMessage({ tabId, text, selectedText, imageDataUrl, 
           emitStep(tabId, runState, `حد الطلبات المؤقت — إعادة المحاولة تلقائياً خلال ${sec} ثانية...`, 'warning');
         }
       });
+
+      if (!apiResponse || typeof apiResponse !== 'object') {
+        throw new Error('لم تصل استجابة صالحة من Gemini API. حاول مجدداً.');
+      }
 
       // Accumulate usageMetadata tokens
       if (apiResponse.usageMetadata) {
