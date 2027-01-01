@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = {
   modelsVerifiedForPlan: false,
   visualHighlight: true,
   quickAskEnabled: true,
+  completionSound: true,
   customSensitiveKeywords: '',
   interactionMode: 'chat',
   accentTheme: 'cobalt'
@@ -103,11 +104,14 @@ const MAX_SCREENSHOTS = 5;
 let pendingScreenshots = []; // [{ id, visionDataUrl, thumbnailDataUrl, originalDataUrl, width, height }]
 let pendingSelectionText = '';
 
-// Lightbox, Area Crop, & Voice Dictation State
+// Lightbox, Area Crop, Voice Dictation, Safety Confirm, & Audio State
 let activeLightboxSrc = '';
 let isAreaCropping = false;
 let speechRecognition = null;
 let isRecordingVoice = false;
+let stoppedManuallyForConvId = null;
+let novaAudioCtx = null;
+let activeConfirmResolver = null;
 
 // Keep-alive Port
 let bgPort = null;
@@ -214,6 +218,8 @@ const el = {
   accentSwatches: document.getElementById('accentSwatches'),
   visualHighlightToggle: document.getElementById('visualHighlightToggle'),
   quickAskToggle: document.getElementById('quickAskToggle'),
+  completionSoundToggle: document.getElementById('completionSoundToggle'),
+  testSoundBtn: document.getElementById('testSoundBtn'),
   sensitiveKeywordsInput: document.getElementById('sensitiveKeywordsInput'),
 
   // History & Saved Drawer
@@ -249,6 +255,15 @@ const el = {
   qpLabelInput: document.getElementById('qpLabelInput'),
   qpTextInput: document.getElementById('qpTextInput'),
   qpModeSelect: document.getElementById('qpModeSelect'),
+
+  // Delete Safety Confirmation Modal
+  confirmActionModal: document.getElementById('confirmActionModal'),
+  confirmModalIcon: document.getElementById('confirmModalIcon'),
+  confirmModalTitle: document.getElementById('confirmModalTitle'),
+  confirmModalDesc: document.getElementById('confirmModalDesc'),
+  confirmModalTarget: document.getElementById('confirmModalTarget'),
+  confirmModalCancelBtn: document.getElementById('confirmModalCancelBtn'),
+  confirmModalOkBtn: document.getElementById('confirmModalOkBtn'),
 
   toastHost: document.getElementById('toastHost'),
   novaHoverTooltip: document.getElementById('novaHoverTooltip'),
@@ -338,6 +353,10 @@ const Icons = {
   ], size),
   trash: (size = 13) => makeSvg([
     { d: 'M3 6H21M8 6V4H16V6M19 6L18 20H6L5 6', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }
+  ], size),
+  lock: (size = 13) => makeSvg([
+    { tag: 'rect', x: '4', y: '11', width: '16', height: '10', rx: '2.5', stroke: 'currentColor', 'stroke-width': '1.9' },
+    { d: 'M8 11V7A4 4 0 0 1 16 7V11', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round' }
   ], size),
   summary: (size = 17) => makeSvg([
     { d: 'M4 6H20M4 12H16M4 18H12', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round' }
@@ -506,6 +525,104 @@ function showToast(message, variant = 'default') {
   }, 2400);
 }
 
+// ============================================================================
+// Subtle Completion Sound (Web Audio API — zero external assets)
+// ============================================================================
+
+function getAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!novaAudioCtx) {
+    novaAudioCtx = new AudioCtx();
+  }
+  if (novaAudioCtx.state === 'suspended') {
+    novaAudioCtx.resume().catch(() => {});
+  }
+  return novaAudioCtx;
+}
+
+function playToneNote(ctx, freq, startOffset, duration, peakGain) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+
+  const t0 = ctx.currentTime + startOffset;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(peakGain, t0 + 0.018);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.02);
+}
+
+function playCompletionChime(kind = 'done', force = false) {
+  if (!force && currentSettings.completionSound === false) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (kind === 'attention') {
+      // Single soft crystal bell when waiting for Safety Gate / Secure Input
+      playToneNote(ctx, 783.99, 0, 0.28, 0.055);
+      return;
+    }
+    // Gentle ascending two-note harmonic chime (E5 -> B5)
+    playToneNote(ctx, 659.25, 0, 0.24, 0.05);
+    playToneNote(ctx, 987.77, 0.095, 0.34, 0.048);
+  } catch (_) {}
+}
+
+// ============================================================================
+// Safety Confirmation Modal & Pin-Lock Protection
+// ============================================================================
+
+function closeConfirmModal(result = false) {
+  if (!el.confirmActionModal.classList.contains('hidden')) {
+    el.confirmActionModal.classList.add('hidden');
+  }
+  const resolver = activeConfirmResolver;
+  activeConfirmResolver = null;
+  if (resolver) resolver(Boolean(result));
+}
+
+function askSafetyConfirmation({
+  title = 'تأكيد الحذف',
+  desc = 'هل أنت متأكد من المتابعة؟ لا يمكن التراجع بعد ذلك.',
+  targetLabel = '',
+  confirmText = 'تأكيد الحذف',
+  cancelText = 'إلغاء',
+  locked = false
+} = {}) {
+  if (activeConfirmResolver) closeConfirmModal(false);
+
+  el.confirmModalIcon.textContent = '';
+  el.confirmModalIcon.className = `confirm-icon-wrap ${locked ? 'locked' : 'danger'}`;
+  el.confirmModalIcon.appendChild(locked ? Icons.lock(21) : Icons.trash(20));
+
+  el.confirmModalTitle.textContent = title;
+  el.confirmModalDesc.textContent = desc;
+
+  if (targetLabel) {
+    el.confirmModalTarget.textContent = targetLabel;
+    el.confirmModalTarget.classList.remove('hidden');
+  } else {
+    el.confirmModalTarget.classList.add('hidden');
+  }
+
+  el.confirmModalCancelBtn.textContent = locked ? 'فهمت' : cancelText;
+  el.confirmModalOkBtn.textContent = confirmText;
+  el.confirmModalOkBtn.classList.toggle('hidden', locked);
+
+  el.confirmActionModal.classList.remove('hidden');
+  setTimeout(() => el.confirmModalCancelBtn.focus(), 50);
+
+  return new Promise((resolve) => {
+    activeConfirmResolver = resolve;
+  });
+}
+
 async function copyTextSafely(text) {
   const value = String(text || '');
   if (!value) return false;
@@ -566,8 +683,9 @@ function connectBackgroundPort() {
         refreshActiveConversation();
         break;
 
-      case 'AGENT_STATUS':
+      case 'AGENT_STATUS': {
         if (msg.convId && msg.convId !== activeConvId) return;
+        const wasRunning = isConvRunning;
         isConvRunning = Boolean(msg.running);
         currentRunStartedAt = isConvRunning ? (msg.startedAt || Date.now()) : null;
         if (!isConvRunning) {
@@ -575,10 +693,17 @@ function connectBackgroundPort() {
           pendingGate = null;
           pendingSecureInput = null;
           removeLiveStreamBubble();
+          if (wasRunning && stoppedManuallyForConvId !== activeConvId) {
+            playCompletionChime('done');
+          }
+          if (stoppedManuallyForConvId === activeConvId) {
+            stoppedManuallyForConvId = null;
+          }
         }
         renderLiveStepsBar();
         updateComposerAvailability();
         break;
+      }
 
       case 'STREAM_CHUNK':
         if (msg.convId !== activeConvId) return;
@@ -598,12 +723,14 @@ function connectBackgroundPort() {
       case 'SAFETY_GATE_REQUEST':
         if (msg.convId !== activeConvId) return;
         pendingGate = msg.gate || null;
+        playCompletionChime('attention');
         renderChatStream(true);
         break;
 
       case 'SECURE_INPUT_REQUEST':
         if (msg.convId !== activeConvId) return;
         pendingSecureInput = msg.request || null;
+        playCompletionChime('attention');
         renderChatStream(true);
         break;
 
@@ -889,11 +1016,19 @@ function renderDrawerList() {
       delBtn.appendChild(Icons.trash(12));
       delBtn.appendChild(makeHoverLabel('حذف'));
       delBtn.addEventListener('click', async () => {
+        const confirmed = await askSafetyConfirmation({
+          title: 'حذف الرد المحفوظ؟',
+          desc: 'سيتم حذف هذا الرد من قائمة محفوظاتك بشكل نهائي.',
+          targetLabel: item.convTitle || 'رد محفوظ',
+          confirmText: 'حذف'
+        });
+        if (!confirmed) return;
         savedAnswers = savedAnswers.filter((s) => s.id !== item.id);
         await chrome.storage.local.set({ nova_saved_items: savedAnswers });
         el.savedCountBadge.textContent = String(savedAnswers.length);
         renderDrawerList();
         renderChatStream(false);
+        showToast('تم حذف الرد من المحفوظات');
       });
 
       acts.appendChild(copyBtn);
@@ -970,16 +1105,39 @@ function renderDrawerList() {
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.className = 'conv-act-btn del hover-expand-btn';
-      delBtn.dataset.tip = 'حذف المحادثة';
-      delBtn.appendChild(Icons.trash(12));
-      delBtn.appendChild(makeHoverLabel('حذف'));
-      delBtn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const res = await chrome.runtime.sendMessage({ type: 'DELETE_CONVERSATION', convId: c.id });
-        applyConversationPayload(res);
-        showToast('تم حذف المحادثة');
-      });
+      if (c.pinned) {
+        delBtn.className = 'conv-act-btn locked hover-expand-btn';
+        delBtn.dataset.tip = 'المحادثة مثبّتة ومحمية من الحذف';
+        delBtn.appendChild(Icons.lock(12));
+        delBtn.appendChild(makeHoverLabel('محمي'));
+        delBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await askSafetyConfirmation({
+            title: 'المحادثة مثبّتة ومحمية 🔒',
+            desc: 'لا يمكن حذف هذه المحادثة لتفادي حذفها بالخطأ. قم بفك التثبيت أولاً إذا أردت حذفها.',
+            targetLabel: c.title || 'محادثة مثبّتة',
+            locked: true
+          });
+        });
+      } else {
+        delBtn.className = 'conv-act-btn del hover-expand-btn';
+        delBtn.dataset.tip = 'حذف المحادثة';
+        delBtn.appendChild(Icons.trash(12));
+        delBtn.appendChild(makeHoverLabel('حذف'));
+        delBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const confirmed = await askSafetyConfirmation({
+            title: 'حذف هذه المحادثة؟',
+            desc: `ستُحذف المحادثة نهائياً (${c.messageCount || 0} رسائل). لا يمكن التراجع بعد الحذف.`,
+            targetLabel: c.title || 'محادثة جديدة',
+            confirmText: 'حذف المحادثة'
+          });
+          if (!confirmed) return;
+          const res = await chrome.runtime.sendMessage({ type: 'DELETE_CONVERSATION', convId: c.id });
+          applyConversationPayload(res);
+          showToast('تم حذف المحادثة');
+        });
+      }
 
       acts.appendChild(pinBtn);
       acts.appendChild(delBtn);
@@ -2262,6 +2420,9 @@ async function sendMessage(overrideText = null) {
   clearStagedScreenshot();
   clearStagedSelection(true);
 
+  // Unlock Web Audio cleanly inside user click gesture
+  getAudioContext();
+
   liveSteps = [{ text: 'جاري الإرسال إلى Nova...', stepType: 'info' }];
   liveStreamingText = '';
   isConvRunning = true;
@@ -2315,6 +2476,13 @@ function renderQuickPrompts() {
       delBtn.textContent = '×';
       delBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
+        const confirmed = await askSafetyConfirmation({
+          title: 'حذف الأمر السريع؟',
+          desc: 'سيتم حذف هذا الأمر المخصص من شريط الأوامر السريعة.',
+          targetLabel: item.label,
+          confirmText: 'حذف الأمر'
+        });
+        if (!confirmed) return;
         customQuickPrompts = customQuickPrompts.filter((p) => p.id !== item.id);
         await chrome.storage.local.set({ nova_quick_prompts: customQuickPrompts });
         renderQuickPrompts();
@@ -2650,6 +2818,7 @@ async function loadSettingsAndPrompts() {
   el.customModelInput.value = currentSettings.customModel || '';
   el.visualHighlightToggle.checked = currentSettings.visualHighlight !== false;
   el.quickAskToggle.checked = currentSettings.quickAskEnabled !== false;
+  el.completionSoundToggle.checked = currentSettings.completionSound !== false;
   el.sensitiveKeywordsInput.value = currentSettings.customSensitiveKeywords || '';
 
   applyAccentTheme(currentSettings.accentTheme || 'cobalt', false);
@@ -2707,6 +2876,7 @@ async function saveSettings(e) {
     modelsVerifiedForPlan: Boolean(key && fetchedModelsCache.length > 0),
     visualHighlight: el.visualHighlightToggle.checked,
     quickAskEnabled: el.quickAskToggle.checked,
+    completionSound: el.completionSoundToggle.checked,
     customSensitiveKeywords: el.sensitiveKeywordsInput.value.trim(),
     interactionMode: activeMode,
     accentTheme: document.documentElement.dataset.accent || 'cobalt'
@@ -2806,6 +2976,33 @@ function bindEvents() {
   el.drawerSearchInput.addEventListener('input', renderDrawerList);
 
   el.clearChatBtn.addEventListener('click', async () => {
+    const msgs = currentConversation && Array.isArray(currentConversation.messages)
+      ? currentConversation.messages.filter((m) => m.role === 'user' || m.role === 'assistant')
+      : [];
+    if (msgs.length === 0) {
+      showToast('المحادثة فارغة بالفعل');
+      return;
+    }
+
+    if (currentConversation && currentConversation.pinned) {
+      await askSafetyConfirmation({
+        title: 'المحادثة مثبّتة ومحمية 🔒',
+        desc: 'لا يمكن حذف أو تفريغ هذه المحادثة لأنها مثبّتة. قم بفك التثبيت من القائمة الجانبية أولاً.',
+        targetLabel: currentConversation.title || 'محادثة مثبّتة',
+        locked: true
+      });
+      return;
+    }
+
+    const confirmed = await askSafetyConfirmation({
+      title: 'حذف وتفريغ المحادثة؟',
+      desc: `هل أنت متأكد من حذف جميع الرسائل في هذه المحادثة (${msgs.length} رسالة)؟ لا يمكن التراجع.`,
+      targetLabel: (currentConversation && currentConversation.title) || 'المحادثة الحالية',
+      confirmText: 'نعم، احذف المحادثة'
+    });
+    if (!confirmed) return;
+
+    stoppedManuallyForConvId = activeConvId;
     const res = await chrome.runtime.sendMessage({
       type: 'CLEAR_CONVERSATION',
       convId: activeConvId
@@ -2887,8 +3084,9 @@ function bindEvents() {
     Array.from(files).slice(0, MAX_SCREENSHOTS).forEach(stageImageFile);
   });
 
-  // Stop Agent immediately
+  // Stop Agent immediately (silent — no completion chime on manual stop)
   el.stopAgentBtn.addEventListener('click', async () => {
+    stoppedManuallyForConvId = activeConvId;
     await chrome.runtime.sendMessage({ type: 'STOP_AGENT', convId: activeConvId });
     isConvRunning = false;
     liveStreamingText = '';
@@ -3003,6 +3201,22 @@ function bindEvents() {
   el.testApiKeyBtn.addEventListener('click', testApiConnection);
   el.settingsForm.addEventListener('submit', saveSettings);
 
+  // Completion Sound Preview & Confirm Modal Actions
+  el.testSoundBtn.addEventListener('click', () => {
+    playCompletionChime('done', true);
+  });
+
+  el.completionSoundToggle.addEventListener('change', () => {
+    currentSettings.completionSound = el.completionSoundToggle.checked;
+    if (currentSettings.completionSound) playCompletionChime('done', true);
+  });
+
+  el.confirmModalCancelBtn.addEventListener('click', () => closeConfirmModal(false));
+  el.confirmModalOkBtn.addEventListener('click', () => closeConfirmModal(true));
+  el.confirmActionModal.addEventListener('mousedown', (e) => {
+    if (e.target === el.confirmActionModal) closeConfirmModal(false);
+  });
+
   // Secure Local Input Modal
   el.closeSecureModalBtn.addEventListener('click', () => closeSecureInputModal(true));
   el.secureInputModal.addEventListener('mousedown', (e) => {
@@ -3015,7 +3229,9 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeHeaderModelPopover();
-      if (isAreaCropping && typeof currentTabId === 'number') {
+      if (!el.confirmActionModal.classList.contains('hidden')) {
+        closeConfirmModal(false);
+      } else if (isAreaCropping && typeof currentTabId === 'number') {
         chrome.tabs.sendMessage(currentTabId, { type: 'CANCEL_AREA_CROP' }).catch(() => {});
         isAreaCropping = false;
       } else if (!el.imageLightboxModal.classList.contains('hidden')) {

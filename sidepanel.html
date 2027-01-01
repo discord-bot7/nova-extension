@@ -495,6 +495,25 @@
             </label>
           </div>
 
+          <div class="toggle-row">
+            <div class="toggle-info">
+              <div class="toggle-title-row">
+                <span class="toggle-title">صوت بسيط عند انتهاء المهمة</span>
+                <button type="button" class="btn-test-sound" id="testSoundBtn" data-tip="سماع تجربة نغمة إتمام المهمة">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+                    <path d="M11 5L6 9H2V15H6L11 19V5ZM15.54 8.46A5 5 0 0 1 15.54 15.54" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>تجربة</span>
+                </button>
+              </div>
+              <span class="toggle-desc">نغمة هادئة عند إكمال Nova للرد أو المهمة أو طلب موافقتك.</span>
+            </div>
+            <label class="ios-switch">
+              <input type="checkbox" id="completionSoundToggle" checked />
+              <span class="ios-slider"></span>
+            </label>
+          </div>
+
           <div class="divider-line"></div>
 
           <div class="field-group">
@@ -650,6 +669,22 @@
           </div>
           <button type="submit" class="btn-primary-full">إضافة الأمر السريع</button>
         </form>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- MODAL 3: DELETE SAFETY CONFIRMATION & PIN LOCK GUARD              -->
+    <!-- ================================================================= -->
+    <div class="modal-backdrop confirm-backdrop hidden" id="confirmActionModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="confirm-dialog">
+        <div class="confirm-icon-wrap danger" id="confirmModalIcon"></div>
+        <h3 class="confirm-title" id="confirmModalTitle">تأكيد الحذف</h3>
+        <p class="confirm-desc" id="confirmModalDesc">هل أنت متأكد من هذا الإجراء؟ لا يمكن التراجع عنه.</p>
+        <div class="confirm-target-pill hidden" id="confirmModalTarget"></div>
+        <div class="confirm-actions">
+          <button type="button" class="btn-cancel-soft" id="confirmModalCancelBtn">إلغاء</button>
+          <button type="button" class="btn-confirm-danger" id="confirmModalOkBtn">تأكيد الحذف</button>
+        </div>
       </div>
     </div>
 

@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   modelsVerifiedForPlan: false,
   visualHighlight: true,
   quickAskEnabled: true,
+  completionSound: true,
   customSensitiveKeywords: '',
   interactionMode: 'chat',
   accentTheme: 'cobalt'
