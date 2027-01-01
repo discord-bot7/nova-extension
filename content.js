@@ -1603,11 +1603,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-user-row {
-      display: inline-flex;
+      display: flex;
       align-items: flex-end;
+      justify-content: flex-start;
       gap: 6px;
-      align-self: flex-start;
-      max-width: 100%;
+      width: 100%;
+      min-width: 0;
       animation: qaMsgIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
@@ -1619,8 +1620,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       padding: 8px 12px;
       font-size: 12.5px;
       font-weight: 500;
+      width: fit-content;
       max-width: calc(100% - 82px);
-      word-break: break-word;
+      word-break: normal;
+      overflow-wrap: break-word;
+      white-space: pre-wrap;
     }
 
     .qa-user-copy {
