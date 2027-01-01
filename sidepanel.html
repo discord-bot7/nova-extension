@@ -8,78 +8,82 @@
 </head>
 <body>
   <div class="app-shell" id="appShell">
-    <!-- Top Frosted Header -->
+    <!-- Top Frosted 2-Row Header (Zero Overlap on Hover Expansion) -->
     <header class="app-header">
-      <div class="header-right">
-        <button type="button" class="icon-btn drawer-trigger-btn hover-expand-btn" id="openDrawerBtn" data-tip="قائمة المحادثات والمحفوظات" aria-label="فتح قائمة المحادثات">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-            <path d="M4 6H20M4 12H16M4 18H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          </svg>
-          <span class="btn-hover-label">المحادثات</span>
-        </button>
+      <div class="header-top-row">
+        <div class="header-right">
+          <button type="button" class="icon-btn drawer-trigger-btn hover-expand-btn" id="openDrawerBtn" data-tip="قائمة المحادثات والمحفوظات" aria-label="فتح قائمة المحادثات">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <path d="M4 6H20M4 12H16M4 18H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span class="btn-hover-label">المحادثات</span>
+          </button>
 
-        <div class="brand-mark" data-tip="Nova — مساعد المتصفح الذكي" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2.4L14.35 9.65L21.6 12L14.35 14.35L12 21.6L9.65 14.35L2.4 12L9.65 9.65L12 2.4Z" fill="currentColor" />
-            <path d="M18.9 3.1L19.6 5.1L21.6 5.8L19.6 6.5L18.9 8.5L18.2 6.5L16.2 5.8L18.2 5.1L18.9 3.1Z" fill="currentColor" opacity="0.85" />
-          </svg>
+          <div class="brand-mark" data-tip="Nova — مساعد المتصفح الذكي" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.4L14.35 9.65L21.6 12L14.35 14.35L12 21.6L9.65 14.35L2.4 12L9.65 9.65L12 2.4Z" fill="currentColor" />
+              <path d="M18.9 3.1L19.6 5.1L21.6 5.8L19.6 6.5L18.9 8.5L18.2 6.5L16.2 5.8L18.2 5.1L18.9 3.1Z" fill="currentColor" opacity="0.85" />
+            </svg>
+          </div>
+
+          <span class="brand-name">Nova</span>
         </div>
 
-        <div class="brand-info">
-          <div class="brand-title-row">
-            <span class="brand-name">Nova</span>
-            <div class="header-model-picker hidden" id="headerModelPicker">
-              <button type="button" class="model-pill-btn" id="headerModelPill" aria-haspopup="listbox" aria-expanded="false" title="اضغط لتغيير الموديل مباشرة">
-                <span class="model-pill-label" id="headerModelLabel">2.5 Flash</span>
-                <svg class="model-pill-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </button>
-              <div class="model-popover hidden" id="headerModelPopover" role="listbox" aria-label="اختيار موديل الذكاء الاصطناعي">
-                <div class="model-popover-head">
-                  <span>تبديل الموديل</span>
-                  <span class="model-popover-sub" id="popoverModelCount">شغّال</span>
-                </div>
-                <div class="model-popover-list" id="headerModelList"></div>
+        <div class="header-left">
+          <button type="button" class="icon-btn accent-hover hover-expand-btn" id="newChatBtn" data-tip="بدء محادثة جديدة" aria-label="محادثة جديدة">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+            <span class="btn-hover-label">جديد</span>
+          </button>
+
+          <button type="button" class="icon-btn hover-expand-btn" id="exportChatBtn" data-tip="تصدير المحادثة كملف Markdown" aria-label="تصدير المحادثة">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M12 3V15M12 15L7 10M12 15L17 10M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="btn-hover-label">تصدير</span>
+          </button>
+
+          <button type="button" class="icon-btn danger-hover hover-expand-btn" id="clearChatBtn" data-tip="حذف وتفريغ المحادثة الحالية" aria-label="حذف المحادثة الحالية">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M3 6H21M8 6V4C8 3.45 8.45 3 9 3H15C15.55 3 16 3.45 16 4V6M19 6L18.1 19.1C18.04 20.15 17.16 21 16.1 21H7.9C6.84 21 5.96 20.15 5.9 19.1L5 6M10 11V16M14 11V16" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="btn-hover-label">حذف</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="header-meta-row">
+        <div class="header-meta-right">
+          <div class="header-model-picker hidden" id="headerModelPicker">
+            <button type="button" class="model-pill-btn" id="headerModelPill" aria-haspopup="listbox" aria-expanded="false" data-tip="اضغط لتبديل الموديل مباشرة">
+              <span class="model-pill-label" id="headerModelLabel">2.5 Flash</span>
+              <svg class="model-pill-chevron" width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="model-popover hidden" id="headerModelPopover" role="listbox" aria-label="اختيار موديل الذكاء الاصطناعي">
+              <div class="model-popover-head">
+                <span>تبديل الموديل</span>
+                <span class="model-popover-sub" id="popoverModelCount">شغّال</span>
               </div>
+              <div class="model-popover-list" id="headerModelList"></div>
             </div>
           </div>
-          <div class="active-tab-pill" id="activeTabPill" title="الموقع المتصل حالياً (تستمر المحادثة حتى عند تغيير الموقع)">
+
+          <div class="active-tab-pill" id="activeTabPill" data-tip="الموقع المتصل حالياً (تستمر المحادثة حتى عند تغيير الموقع)">
             <span class="tab-status-dot" id="tabStatusDot"></span>
             <span class="tab-domain-text" id="activeTabDomain">جاري القراءة...</span>
           </div>
         </div>
-      </div>
 
-      <div class="header-left">
-        <div class="token-pill" id="tokenCounterPill" title="إجمالي التوكنز المستهلكة في هذه المحادثة">
+        <div class="token-pill" id="tokenCounterPill" data-tip="إجمالي التوكنز المستهلكة في هذه المحادثة">
           <svg class="token-icon" width="12" height="12" viewBox="0 0 24 24" fill="none">
             <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" />
             <path d="M12 7V17M9 10.2C9 9 10.3 8.2 12 8.2C13.7 8.2 15 9 15 10.2C15 11.4 13.7 12 12 12C10.3 12 9 12.6 9 13.8C9 15 10.3 15.8 12 15.8C13.7 15.8 15 15 15 13.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           </svg>
           <span id="tokenCountValue">0</span>
         </div>
-
-        <button type="button" class="icon-btn accent-hover hover-expand-btn" id="newChatBtn" data-tip="بدء محادثة جديدة" aria-label="محادثة جديدة">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-            <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-          </svg>
-          <span class="btn-hover-label">جديد</span>
-        </button>
-
-        <button type="button" class="icon-btn hover-expand-btn" id="exportChatBtn" data-tip="تصدير المحادثة كملف Markdown" aria-label="تصدير المحادثة">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <path d="M12 3V15M12 15L7 10M12 15L17 10M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span class="btn-hover-label">تصدير</span>
-        </button>
-
-        <button type="button" class="icon-btn danger-hover hover-expand-btn" id="clearChatBtn" data-tip="حذف وتفريغ المحادثة الحالية" aria-label="حذف المحادثة الحالية">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <path d="M3 6H21M8 6V4C8 3.45 8.45 3 9 3H15C15.55 3 16 3.45 16 4V6M19 6L18.1 19.1C18.04 20.15 17.16 21 16.1 21H7.9C6.84 21 5.96 20.15 5.9 19.1L5 6M10 11V16M14 11V16" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span class="btn-hover-label">حذف</span>
-        </button>
       </div>
     </header>
 

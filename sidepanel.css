@@ -144,10 +144,9 @@ button, input, textarea, select {
 
 .app-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: 8px;
-  padding: 11px 14px 9px;
+  padding: 10px 14px 8px;
   background: var(--bg-surface-translucent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -155,17 +154,43 @@ button, input, textarea, select {
   z-index: 20;
 }
 
-.header-right {
+.header-top-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  min-height: 34px;
+}
+
+.header-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.header-meta-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
 .brand-mark {
-  width: 32px;
-  height: 32px;
+  width: 31px;
+  height: 31px;
   border-radius: 10px;
   background: var(--accent-grad);
   color: #FFFFFF;
@@ -179,57 +204,47 @@ button, input, textarea, select {
 
 .brand-mark:hover {
   transform: rotate(-6deg) scale(1.06);
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.36);
-}
-
-.brand-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.brand-title-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  box-shadow: 0 8px 20px var(--accent-shadow);
 }
 
 .brand-name {
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--ink-primary);
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 .header-model-picker {
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  max-width: 58%;
 }
 
 .model-pill-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: var(--radius-pill);
   letter-spacing: 0.01em;
   cursor: pointer;
   direction: ltr;
-  max-width: 138px;
+  max-width: 100%;
   transition: all 180ms var(--ease-spring);
 }
 
 .model-pill-btn:hover {
-  background: #DBEAFE;
-  border-color: #93C5FD;
+  background: var(--bg-subtle);
+  border-color: var(--accent);
   transform: translateY(-0.5px);
 }
 
@@ -237,7 +252,7 @@ button, input, textarea, select {
   background: var(--accent);
   color: #FFFFFF;
   border-color: var(--accent);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 4px 12px var(--accent-shadow);
 }
 
 .model-pill-label {
@@ -374,8 +389,11 @@ button, input, textarea, select {
   align-items: center;
   gap: 5px;
   font-size: 11px;
+  font-weight: 600;
   color: var(--ink-secondary);
-  max-width: 175px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .tab-status-dot {
@@ -415,12 +433,14 @@ button, input, textarea, select {
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-pill);
-  padding: 4px 9px;
+  padding: 2.5px 9px;
   font-size: 11px;
   font-weight: 700;
   color: var(--ink-secondary);
   font-variant-numeric: tabular-nums;
   box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+  white-space: nowrap;
   transition: transform 200ms var(--ease-spring), border-color 180ms ease, color 180ms ease;
 }
 
