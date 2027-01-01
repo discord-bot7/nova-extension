@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-accent="cobalt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova — مساعد المتصفح الذكي بالذكاء الاصطناعي</title>
+  <meta name="description" content="إضافة متصفح عربية فاخرة (Chrome / Edge / Brave) تجمع بين الدردشة مع الصفحات، البث المباشر، التحكم التلقائي، قصّ المعادلات، والتعبئة المحلية الآمنة عبر Gemini API." />
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/discord-bot7/nova-extension/main/icons/icon128.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <!-- Subtle Ambient Light Backdrop -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- Frosted Glass Navigation Bar -->
+  <header class="site-nav" id="siteNav">
+    <div class="container nav-inner">
+      <a href="#top" class="brand-link">
+        <span class="brand-logo" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.4L14.35 9.65L21.6 12L14.35 14.35L12 21.6L9.65 14.35L2.4 12L9.65 9.65L12 2.4Z" fill="currentColor" />
+            <path d="M18.9 3.1L19.6 5.1L21.6 5.8L19.6 6.5L18.9 8.5L18.2 6.5L16.2 5.8L18.2 5.1L18.9 3.1Z" fill="currentColor" opacity="0.85" />
+          </svg>
+        </span>
+        <span class="brand-text">Nova</span>
+        <span class="nav-ver-badge" id="navVersionBadge">v2.5.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="التنقل">
+        <a href="#features">المميزات</a>
+        <a href="#security">الأمان والخصوصية</a>
+        <a href="#updates">سجل التحديثات</a>
+        <a href="#install">التثبيت</a>
+      </nav>
+
+      <div class="nav-actions">
+        <div class="theme-dots" role="group" aria-label="تبديل لون الثيم">
+          <button type="button" class="theme-dot cobalt active" data-theme="cobalt" title="أزرق كوبالت" aria-label="أزرق كوبالت"></button>
+          <button type="button" class="theme-dot emerald" data-theme="emerald" title="أخضر زمردي" aria-label="أخضر زمردي"></button>
+          <button type="button" class="theme-dot violet" data-theme="violet" title="بنفسجي ملكي" aria-label="بنفسجي ملكي"></button>
+          <button type="button" class="theme-dot obsidian" data-theme="obsidian" title="أسود كلاسيكي" aria-label="أسود كلاسيكي"></button>
+        </div>
+        <a
+          href="https://github.com/discord-bot7/nova-extension/archive/refs/tags/v2.5.0.zip"
+          class="btn-nav-dl"
+          id="navDownloadBtn"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3V15M12 15L7 10M12 15L17 10M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>تحميل ZIP</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ================================================================= -->
+    <!-- HERO SECTION + LIVE INTERACTIVE NOVA SIDE PANEL MOCKUP            -->
+    <!-- ================================================================= -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy reveal">
+          <a href="https://github.com/discord-bot7/nova-extension/releases/latest" target="_blank" rel="noopener noreferrer" class="hero-pill">
+            <span class="pulse-dot"></span>
+            <span id="heroReleaseLabel">الإصدار v2.5.0 متاح الآن • سجل تحديثات مصوّر تلقائي</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+              <path d="M19 12H5M11 6L5 12L11 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </a>
+
+          <h1 class="hero-title">
+            مساعدك الذكي داخل المتصفح،
+            <span class="hero-gradient-text">أسرع، أأمن، وبأسلوبك.</span>
+          </h1>
+
+          <p class="hero-desc">
+            <strong>Nova</strong> إضافة متصفح عربية متكاملة تعمل على <strong>Chrome</strong> و<strong>Edge</strong> و<strong>Brave</strong> بدون أي أدوات بناء — تجمع بين البثّ المباشر عبر Gemini API، المحادثات المستمرة عبر المواقع، قصّ وتحليل المعادلات، التحكم التلقائي بالصفحات، والتعبئة المحلية المعزولة لكلمات المرور.
+          </p>
+
+          <div class="hero-cta-row">
+            <a
+              href="https://github.com/discord-bot7/nova-extension/archive/refs/tags/v2.5.0.zip"
+              class="btn-primary-lg"
+              id="heroDownloadBtn"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>تنزيل الإضافة (ZIP)</span>
+            </a>
+
+            <a
+              href="https://github.com/discord-bot7/nova-extension"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-secondary-lg"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2C6.48 2 2 6.58 2 12.26C2 16.8 4.87 20.65 8.84 22.01C9.34 22.1 9.52 21.79 9.52 21.52C9.52 21.28 9.51 20.64 9.5 19.79C6.73 20.41 6.14 18.42 6.14 18.42C5.68 17.23 5.03 16.92 5.03 16.92C4.12 16.29 5.1 16.3 5.1 16.3C6.1 16.37 6.63 17.35 6.63 17.35C7.52 18.92 8.97 18.47 9.54 18.2C9.63 17.54 9.89 17.09 10.17 16.84C7.95 16.58 5.62 15.7 5.62 11.77C5.62 10.65 6.01 9.74 6.65 9.02C6.55 8.76 6.2 7.72 6.75 6.31C6.75 6.31 7.59 6.04 9.5 7.36C10.3 7.13 11.15 7.02 12 7.02C12.85 7.02 13.7 7.13 14.5 7.36C16.41 6.04 17.25 6.31 17.25 6.31C17.8 7.72 17.45 8.76 17.35 9.02C17.99 9.74 18.38 10.65 18.38 11.77C18.38 15.71 16.05 16.58 13.82 16.83C14.18 17.15 14.5 17.77 14.5 18.73C14.5 20.1 14.49 21.2 14.49 21.52C14.49 21.79 14.67 22.11 15.18 22.01C19.14 20.65 22 16.8 22 12.26C22 6.58 17.52 2 12 2Z" />
+              </svg>
+              <span>المستودع على GitHub</span>
+            </a>
+          </div>
+
+          <div class="hero-meta-row">
+            <span class="meta-chip">✓ بدون أدوات بناء (Load unpacked)</span>
+            <span class="meta-chip">✓ مفتاحك محلي 100%</span>
+            <span class="meta-chip">✓ تحديثات فورية عبر Releases</span>
+          </div>
+
+          <div class="hero-theme-strip">
+            <span class="strip-label">جرّب ألوان ثيم Nova مباشرة:</span>
+            <div class="hero-swatches">
+              <button type="button" class="h-swatch active" data-theme="cobalt">
+                <span class="s-dot cobalt"></span>
+                <span>كوبالت</span>
+              </button>
+              <button type="button" class="h-swatch" data-theme="emerald">
+                <span class="s-dot emerald"></span>
+                <span>زمردي</span>
+              </button>
+              <button type="button" class="h-swatch" data-theme="violet">
+                <span class="s-dot violet"></span>
+                <span>بنفسجي</span>
+              </button>
+              <button type="button" class="h-swatch" data-theme="obsidian">
+                <span class="s-dot obsidian"></span>
+                <span>كلاسيك</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Interactive Nova Side-Panel Preview -->
+        <div class="hero-visual reveal">
+          <div class="panel-glow" aria-hidden="true"></div>
+          <div class="mock-panel" role="region" aria-label="معاينة تفاعلية للوحة Nova الجانبية">
+            <!-- Header Row 1 -->
+            <div class="mock-header">
+              <div class="mock-h-row">
+                <div class="mock-h-right">
+                  <button type="button" class="mock-icon-btn mock-expand" aria-label="المحادثات">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                      <path d="M4 6H20M4 12H16M4 18H20" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                    <span>المحادثات</span>
+                  </button>
+                  <span class="mock-logo">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                      <path d="M12 2.4L14.35 9.65L21.6 12L14.35 14.35L12 21.6L9.65 14.35L2.4 12L9.65 9.65L12 2.4Z" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <strong class="mock-brand">Nova</strong>
+                  <span class="mock-ver" id="mockVersionPill">v2.5.0</span>
+                </div>
+                <div class="mock-h-left">
+                  <button type="button" class="mock-icon-btn mock-expand" aria-label="جديد">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                      <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                    </svg>
+                    <span>جديد</span>
+                  </button>
+                  <button type="button" class="mock-icon-btn mock-expand danger" aria-label="حذف">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                      <path d="M3 6H21M8 6V4H16V6M19 6L18 20H6L5 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>حذف</span>
+                  </button>
+                </div>
+              </div>
+              <div class="mock-h-meta">
+                <div class="mock-meta-r">
+                  <span class="mock-model-pill">2.5 Flash ⌄</span>
+                  <span class="mock-site"><span class="mock-dot"></span>docs.google.com</span>
+                </div>
+                <span class="mock-tokens">1,240</span>
+              </div>
+            </div>
+
+            <!-- Chat Body -->
+            <div class="mock-chat">
+              <div class="mock-user-msg">
+                <div class="mock-user-bubble">لخّص الصفحة الحالية وعبّئ حقول النموذج ببياناتي</div>
+                <div class="mock-user-tools">
+                  <span>نسخ</span>
+                  <span>تعديل</span>
+                </div>
+              </div>
+
+              <div class="mock-ai-card">
+                <div class="mock-ai-head">
+                  <span class="mock-ai-brand">✦ Nova</span>
+                  <span class="mock-dur">⏱ 0.9 ث</span>
+                </div>
+                <p class="mock-ai-text" id="mockStreamText"></p>
+                <div class="mock-steps">
+                  <span>✓ تم مسح عناصر الصفحة (18)</span>
+                  <span>✓ تعبئة الاسم والبريد الإلكتروني</span>
+                  <span class="sec-step">🔒 طلب كلمة المرور محلياً بأمان</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Composer Preview -->
+            <div class="mock-composer">
+              <div class="mock-mode-switch" id="mockModeSwitch">
+                <button type="button" class="m-opt active" data-mode="chat">دردشة فقط</button>
+                <button type="button" class="m-opt" data-mode="agent">تحكم بالصفحة</button>
+              </div>
+              <div class="mock-input-row">
+                <span class="mock-mini-tools">📸 ✂️ 🎙️</span>
+                <span class="mock-placeholder" id="mockPlaceholder">اسأل Nova أو الصق صورة (Cmd+V)...</span>
+                <button type="button" class="mock-send" id="mockReplayBtn" title="إعادة تشغيل البث المباشر">➤</button>
+              </div>
+            </div>
+          </div>
+          <p class="mock-caption">جرّب تمرير الماوس على أزرار الهيدر أو التبديل بين أوضاع المعاينة أعلاه</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- KEY STATS STRIP                                                   -->
+    <!-- ================================================================= -->
+    <section class="stats-strip">
+      <div class="container stats-grid">
+        <div class="stat-item reveal">
+          <span class="stat-val">10+</span>
+          <span class="stat-lbl">موديلات مفعّلة تلقائياً حسب باقتك</span>
+        </div>
+        <div class="stat-item reveal">
+          <span class="stat-val">0</span>
+          <span class="stat-lbl">سيرفرات وسيطة أو تتبّع خارجي</span>
+        </div>
+        <div class="stat-item reveal">
+          <span class="stat-val">5 صور</span>
+          <span class="stat-lbl">لقطات شاشة أو قصّ مباشر في الرسالة</span>
+        </div>
+        <div class="stat-item reveal">
+          <span class="stat-val">4 ثيمات</span>
+          <span class="stat-lbl">ألوان تمييز على الخلفية البيضاء النقية</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- FEATURES BENTO GRID (ALL REAL NOVA FEATURES)                      -->
+    <!-- ================================================================= -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">كل المميزات في مكان واحد</span>
+          <h2 class="section-title">مصمّمة لتكون مساعدك اليومي الأسرع داخل المتصفح</h2>
+          <p class="section-sub">من تلخيص الصفحات وتحليل الصور الرياضية إلى التحكم الكامل بالنماذج والتعبئة الآمنة.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card span-2 reveal">
+            <div class="bento-icon">💬</div>
+            <h3>محادثات مستمرة عبر كل المواقع مثل Gemini</h3>
+            <p>تبقى محادثتك النشطة مستمرة معك حتى لو انتقلت بين التبويبات والمواقع أو أعدت تشغيل المتصفح — مع قائمة جانبية منزلقة (<code>☰</code>) للبحث، التثبيت، أو بدء محادثة جديدة في أي لحظة.</p>
+            <div class="bento-tags">
+              <span>بحث فوري</span>
+              <span>تثبيت المحادثات</span>
+              <span>فواصل تغيير الموقع</span>
+              <span>تصدير Markdown</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">⚡</div>
+            <h3>بثّ مباشر للردود</h3>
+            <p>تظهر إجابة Nova كلمة بكلمة عبر SSE Streaming مع عدّاد زمني حي وتبديل تلقائي فوري للموديل عند أي ضغط (<code>429</code>).</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">✂️</div>
+            <h3>قصّ الشاشة والرؤية البصرية</h3>
+            <p>اسحب بالماوس لقص معادلة أو جدول فقط، أو الصق الصور بـ <code>Cmd+V</code> واسحبها للشات (حتى 5 صور) مع معاينة مكبّرة.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">📐</div>
+            <h3>قارئ رياضيات عربي (RTL Math)</h3>
+            <p>قراءة دقيقة للكسور والأسس والجذور والمتباينات والأزواج المرتبة العربية (س، ص) سواء من النص المظلل أو الصور.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">🎙️</div>
+            <h3>إملاء صوتي بالعربية مجاناً</h3>
+            <p>تحدّث بصوتك مباشرة داخل مربع الكتابة عبر Web Speech API بدون استهلاك أي توكنز من رصيدك.</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-icon">✏️</div>
+            <h3>تعديل، إعادة توليد، ومفضّلة</h3>
+            <p>مرّر الماوس على رسالتك للنسخ أو التعديل وإعادة الإرسال، أعد توليد آخر رد، واحفظ أهم الإجابات في <strong>محفوظاتي ⭐</strong>.</p>
+          </article>
+
+          <article class="bento-card span-2 reveal">
+            <div class="bento-icon">🪟</div>
+            <h3>السؤال السريع العائم (Quick Ask)</h3>
+            <p>عند تظليل أي نص في أي صفحة يظهر شعار Nova العائم ليفتح نافذة أنيقة معزولة تماماً داخل Shadow DOM — ترجم، لخّص، اشرح، أو صُغ رداً بضغطة زر دون مغادرة الصفحة أو فتح اللوحة الجانبية.</p>
+            <div class="bento-tags">
+              <span>ترجمة فورية</span>
+              <span>تلخيص سريع</span>
+              <span>شرح مبسّط</span>
+              <span>صياغة رد</span>
+            </div>
+          </article>
+
+          <article class="bento-card span-2 sound-card reveal">
+            <div class="sound-card-text">
+              <div class="bento-icon">🔔</div>
+              <h3>نغمة هادئة عند انتهاء المهمة + هوفر تفاعلي ذكي</h3>
+              <p>اسمع نغمة Web Audio لطيفة عند إكمال الرد أو انتظار موافقتك (بدون ملفات خارجية). وكل زر يتوسّع بسلاسة عند التمرير لإظهار اسمه مع تلميح فوري واضح.</p>
+            </div>
+            <button type="button" class="btn-play-chime" id="playDemoChimeBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                <path d="M11 5L6 9H2V15H6L11 19V5ZM15.54 8.46A5 5 0 0 1 15.54 15.54M19.07 4.93A10 10 0 0 1 19.07 19.07" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>اسمع نغمة Nova</span>
+            </button>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- SECURITY & PRIVACY ARCHITECTURE                                   -->
+    <!-- ================================================================= -->
+    <section class="section security-section" id="security">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">الخصوصية والأمان أولاً</span>
+          <h2 class="section-title">بياناتك تبقى داخل متصفحك — دائماً</h2>
+          <p class="section-sub">ثلاث طبقات حماية صارمة تجعل Nova آمناً للاستخدام اليومي الحقيقي.</p>
+        </div>
+
+        <div class="sec-grid">
+          <div class="sec-card reveal">
+            <div class="sec-badge">🔑 Zero-Knowledge Local Fill</div>
+            <h3>تعبئة محلية معزولة لكلمات المرور</h3>
+            <p>عند الحاجة لكلمة مرور أو بيانات دخول، يفتح Nova نموذجاً محلياً يُعبّئ الحقول داخل الصفحة مباشرة دون إرسال القيمة إلى سيرفر الذكاء الاصطناعي أبداً.</p>
+          </div>
+
+          <div class="sec-card reveal">
+            <div class="sec-badge warn">🛡️ Safety Gate</div>
+            <h3>بوابة الأمان قبل أي إجراء حساس</h3>
+            <p>يتوقف Nova تلقائياً ويظلّل الزر داخل الصفحة قبل النقر على أي زر حساس (إرسال، دفع، شراء، حذف...) ولا ينفّذ أبداً إلا بموافقتك الصريحة.</p>
+          </div>
+
+          <div class="sec-card reveal">
+            <div class="sec-badge lock">🔒 Delete Protection</div>
+            <h3>حماية من الحذف غير المقصود</h3>
+            <p>نافذة تأكيد أنيقة قبل حذف أي محادثة أو رد محفوظ، بالإضافة لقفل يحمي المحادثات المثبّتة من الحذف أو التفريغ حتى تفك التثبيت بنفسك.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- ILLUSTRATED UPDATES / RELEASES TIMELINE                           -->
+    <!-- ================================================================= -->
+    <section class="section" id="updates">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">سجل التحديثات المصوّر</span>
+          <h2 class="section-title">كل تحديث موثّق بالصور والتفاصيل</h2>
+          <p class="section-sub">
+            يتحقق Nova تلقائياً من GitHub ويعرض لك ما أُضيف وما أُصلح مع صور توضيحية لكل إصدار.
+          </p>
+        </div>
+
+        <div class="releases-grid" id="releasesGrid"></div>
+
+        <div class="releases-more reveal">
+          <a href="https://github.com/discord-bot7/nova-extension/releases" target="_blank" rel="noopener noreferrer" class="btn-secondary-lg">
+            <span>عرض جميع الإصدارات على GitHub Releases</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M18 13V19C18 20.1 17.1 21 16 21H5C3.9 21 3 20.1 3 19V8C3 6.9 3.9 6 5 6H11M15 3H21V9M10 14L21 3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- STEP-BY-STEP VISUAL INSTALL GUIDE                                 -->
+    <!-- ================================================================= -->
+    <section class="section install-section" id="install">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="eyebrow">جاهزة في دقيقة واحدة</span>
+          <h2 class="section-title">طريقة التثبيت خطوة بخطوة</h2>
+          <p class="section-sub">تعمل مباشرة على Chrome وEdge وBrave بدون npm أو أي أدوات بناء.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card reveal">
+            <span class="step-num">1</span>
+            <img src="images/step1-download.svg" alt="الخطوة 1: تحميل الملفات" loading="lazy" />
+            <h3>حمّل وفك الضغط</h3>
+            <p>اضغط زر <strong>تنزيل الإضافة (ZIP)</strong> وفك الضغط عن المجلد على جهازك.</p>
+          </div>
+          <div class="step-card reveal">
+            <span class="step-num">2</span>
+            <img src="images/step2-open-extensions.svg" alt="الخطوة 2: فتح صفحة الإضافات" loading="lazy" />
+            <h3>افتح صفحة الإضافات</h3>
+            <p>اكتب <code>chrome://extensions</code> في شريط العناوين واضغط Enter.</p>
+          </div>
+          <div class="step-card reveal">
+            <span class="step-num">3</span>
+            <img src="images/step3-developer-mode.svg" alt="الخطوة 3: تفعيل وضع المطوّر" loading="lazy" />
+            <h3>فعّل Developer Mode</h3>
+            <p>شغّل مفتاح <strong>وضع المطوّر</strong> في أعلى صفحة الإضافات.</p>
+          </div>
+          <div class="step-card reveal">
+            <span class="step-num">4</span>
+            <img src="images/step4-load-unpacked.svg" alt="الخطوة 4: تحميل المجلد" loading="lazy" />
+            <h3>اضغط Load unpacked</h3>
+            <p>اختر مجلد <code>nova-extension</code> بعد فك الضغط ليظهر فوراً.</p>
+          </div>
+          <div class="step-card reveal">
+            <span class="step-num">5</span>
+            <img src="images/step5-open-nova.svg" alt="الخطوة 5: فتح Nova" loading="lazy" />
+            <h3>ثبّت أيقونة Nova</h3>
+            <p>افتح قائمة الإضافات ودبّس أيقونة Nova للوصول بضغطة واحدة.</p>
+          </div>
+          <div class="step-card reveal">
+            <span class="step-num">6</span>
+            <img src="images/step6-api-key.svg" alt="الخطوة 6: إضافة مفتاح API" loading="lazy" />
+            <h3>أضف مفتاح Gemini</h3>
+            <p>ألصق مفتاحك من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a> لتظهر موديلات باقتك تلقائياً.</p>
+          </div>
+        </div>
+
+        <div class="clone-box reveal">
+          <div class="clone-info">
+            <strong>للمطوّرين — التثبيت السريع عبر Git</strong>
+            <span>عشان تقدر تحدّث Nova بأمر <code>git pull</code> واحد فقط:</span>
+          </div>
+          <div class="clone-cmd-wrap">
+            <code id="cloneCmdText">git clone https://github.com/discord-bot7/nova-extension.git</code>
+            <button type="button" class="btn-copy-cmd" id="copyCloneBtn">نسخ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================= -->
+    <!-- FINAL CALL TO ACTION                                              -->
+    <!-- ================================================================= -->
+    <section class="cta-section">
+      <div class="container">
+        <div class="cta-card reveal">
+          <h2>جاهز تجرّب Nova اليوم؟</h2>
+          <p>مجانية، مفتوحة المصدر، سريعة، وتعمل مباشرة مع مفتاح Gemini الخاص بك.</p>
+          <div class="hero-cta-row centered">
+            <a href="https://github.com/discord-bot7/nova-extension/archive/refs/tags/v2.5.0.zip" class="btn-primary-lg" id="footerDownloadBtn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10M4 17V19C4 20.1 4.9 21 6 21H18C19.1 21 20 20.1 20 19V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>تحميل أحدث نسخة (ZIP)</span>
+            </a>
+            <a href="https://github.com/discord-bot7/nova-extension" target="_blank" rel="noopener noreferrer" class="btn-secondary-lg">
+              <span>زيارة GitHub</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <span class="brand-logo sm" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2.4L14.35 9.65L21.6 12L14.35 14.35L12 21.6L9.65 14.35L2.4 12L9.65 9.65L12 2.4Z" fill="currentColor" />
+          </svg>
+        </span>
+        <span>Nova — صُمّمت بعناية لتجربة متصفح أذكى وأسرع.</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/discord-bot7/nova-extension" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/discord-bot7/nova-extension/releases" target="_blank" rel="noopener noreferrer">الإصدارات</a>
+        <a href="https://github.com/discord-bot7/nova-extension/archive/refs/heads/main.zip">تنزيل ZIP</a>
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">مفتاح Gemini</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal for Zooming Any Release / Guide SVG -->
+  <div class="lightbox hidden" id="siteLightbox" role="dialog" aria-modal="true" aria-label="معاينة الصورة">
+    <button type="button" class="lightbox-close" id="siteLightboxClose" aria-label="إغلاق">×</button>
+    <img id="siteLightboxImg" alt="معاينة مكبّرة" />
+  </div>
+
+  <script src="site.js"></script>
+</body>
+</html>
