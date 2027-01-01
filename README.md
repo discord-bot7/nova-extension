@@ -1,6 +1,13 @@
 # ✨ Nova — مساعد المتصفح الذكي (AI Browser Agent)
 
+[![Latest Release](https://img.shields.io/github/v/release/discord-bot7/nova-extension?label=الإصدار&color=2563EB&style=flat-square)](https://github.com/discord-bot7/nova-extension/releases/latest)
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-059669?style=flat-square)](manifest.json)
+[![Browsers](https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave-Ready-0F172A?style=flat-square)](https://github.com/discord-bot7/nova-extension/releases)
+[![Powered by Gemini](https://img.shields.io/badge/Powered%20by-Gemini%20API-7C3AED?style=flat-square)](https://aistudio.google.com/apikey)
+
 إضافة متصفح عربية متكاملة (Manifest V3) تعمل على **Google Chrome** و**Microsoft Edge** و**Brave** بدون أي أدوات بناء (Vanilla JS / HTML5 / CSS3)، وتعتمد على **Gemini API**.
+
+> **[📥 تحميل أحدث إصدار (`v2.5.0`) واستعراض كل التحديثات بالصور ← صفحة Releases](https://github.com/discord-bot7/nova-extension/releases)**
 
 ---
 
@@ -64,6 +71,7 @@ git clone https://github.com/discord-bot7/nova-extension.git
 ---
 
 ## 📋 سجل التحديثات (Changelog)
+> لاستعراض كل إصدار في صفحة منظمة مع روابط التحميل والمقارنة بين النسخ: **[افتح صفحة GitHub Releases](https://github.com/discord-bot7/nova-extension/releases)**
 
 ### `v2.5.0` — سجل التحديثات المصوّر التلقائي (What's New)
 ![تحديث v2.5.0](docs/images/updates/v2.5.0-changelog.svg)
