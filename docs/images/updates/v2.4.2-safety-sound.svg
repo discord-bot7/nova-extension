@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" dir="rtl">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="50%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+  <rect width="640" height="240" rx="20" fill="url(#bg)"/>
+
+  <!-- Delete safety dialog -->
+  <g filter="url(#sh)">
+    <rect x="330" y="34" width="272" height="172" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <rect x="444" y="50" width="44" height="44" rx="14" fill="#FFF1F2" stroke="#FECDD3"/>
+  <path d="M457 65 H475 M462 65 V62 H470 V65 M473 65 L472 79 H460 L459 65" stroke="#E11D48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="466" y="116" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#0F172A">تأكيد حذف المحادثة؟</text>
+  <rect x="366" y="128" width="200" height="24" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="466" y="144" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="700" fill="#475569">محادثة مثبّتة • قفل 🔒 محمي</text>
+  <rect x="472" y="164" width="96" height="30" rx="10" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="520" y="183" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#334155">إلغاء (آمن)</text>
+  <rect x="364" y="164" width="96" height="30" rx="10" fill="#E11D48"/>
+  <text x="412" y="183" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" font-weight="800" fill="#FFFFFF">تأكيد الحذف</text>
+
+  <!-- Completion chime card -->
+  <g filter="url(#sh)">
+    <rect x="38" y="34" width="268" height="172" rx="18" fill="#FFFFFF" stroke="#BFDBFE" stroke-width="1.5"/>
+  </g>
+  <circle cx="172" cy="96" r="34" fill="#EFF6FF"/>
+  <circle cx="172" cy="96" r="46" fill="none" stroke="#93C5FD" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="172" cy="96" r="56" fill="none" stroke="#BFDBFE" stroke-width="1.2" opacity="0.45"/>
+  <path d="M161 92 L169 100 L185 84" stroke="#2563EB" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="172" y="162" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="800" fill="#0F172A">نغمة هادئة عند الإتمام</text>
+  <text x="172" y="182" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600" fill="#64748B">E5 → B5 • زر تجربة في الإعدادات</text>
+</svg>

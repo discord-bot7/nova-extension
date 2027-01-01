@@ -27,6 +27,7 @@
           </div>
 
           <span class="brand-name">Nova</span>
+          <button type="button" class="version-pill-btn" id="openChangelogBtn" data-tip="عرض ما الجديد وسجل التحديثات بالصور">v2.5.0</button>
         </div>
 
         <div class="header-left">
@@ -125,6 +126,7 @@
           <span>حمّل أحدث نسخة للحصول على المزايا والإصلاحات الجديدة.</span>
         </div>
         <div class="update-banner-actions">
+          <button type="button" class="btn-update-info" id="viewRemoteChangelogBtn" data-tip="معاينة تفاصيل وصور التحديث الجديد">ما الجديد</button>
           <a
             href="https://github.com/discord-bot7/nova-extension/archive/refs/heads/main.zip"
             target="_blank"
@@ -527,6 +529,11 @@
           </div>
 
           <button type="submit" class="btn-primary-full" id="saveSettingsBtn" data-tip="حفظ مفتاح API وإعدادات المظهر والأمان">حفظ الإعدادات</button>
+
+          <button type="button" class="btn-changelog-row" id="settingsOpenChangelogBtn" data-tip="استعراض جميع التحديثات والإصلاحات بالصور التوضيحية">
+            <span>📋 سجل التحديثات وما الجديد</span>
+            <span class="cl-row-badge" id="settingsVersionBadge">v2.5.0</span>
+          </button>
         </form>
       </div>
     </section>
@@ -684,6 +691,32 @@
         <div class="confirm-actions">
           <button type="button" class="btn-cancel-soft" id="confirmModalCancelBtn">إلغاء</button>
           <button type="button" class="btn-confirm-danger" id="confirmModalOkBtn">تأكيد الحذف</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- MODAL 4: WHAT'S NEW & ILLUSTRATED CHANGELOG                       -->
+    <!-- ================================================================= -->
+    <div class="modal-backdrop changelog-backdrop hidden" id="changelogModal" role="dialog" aria-modal="true" aria-labelledby="changelogModalTitle">
+      <div class="modal-sheet changelog-sheet">
+        <div class="modal-top-bar">
+          <button type="button" class="sheet-circle-btn hover-expand-btn" id="closeChangelogBtn" data-tip="إغلاق" aria-label="إغلاق">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+            </svg>
+            <span class="btn-hover-label">إغلاق</span>
+          </button>
+          <div class="sheet-title-wrap">
+            <span class="sheet-title" id="changelogModalTitle">ما الجديد في Nova</span>
+          </div>
+          <span class="cl-top-ver-pill" id="changelogTopVersion">v2.5.0</span>
+        </div>
+
+        <div class="modal-body changelog-body" id="changelogBody"></div>
+
+        <div class="changelog-footer">
+          <button type="button" class="btn-primary-full" id="changelogGotItBtn">ممتاز، فهمت</button>
         </div>
       </div>
     </div>

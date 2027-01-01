@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220" dir="rtl">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#F1F5F9"/>
+    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="640" height="220" rx="20" fill="url(#bg)"/>
+  <g filter="url(#sh)">
+    <rect x="44" y="42" width="552" height="136" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+  </g>
+  <!-- Row 1 -->
+  <rect x="536" y="60" width="40" height="36" rx="11" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <path d="M548 72 H564 M548 78 H560 M548 84 H564" stroke="#334155" stroke-width="2" stroke-linecap="round"/>
+  <rect x="488" y="60" width="38" height="36" rx="11" fill="#0F172A"/>
+  <path d="M507 68 L509.5 75.5 L517 78 L509.5 80.5 L507 88 L504.5 80.5 L497 78 L504.5 75.5 Z" fill="#FFFFFF"/>
+  <text x="474" y="84" text-anchor="end" font-family="system-ui, sans-serif" font-size="18" font-weight="800" fill="#0F172A">Nova</text>
+
+  <rect x="164" y="60" width="84" height="36" rx="11" fill="#EFF6FF" stroke="#BFDBFE"/>
+  <text x="206" y="83" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="800" fill="#2563EB">+ جديد</text>
+  <rect x="116" y="60" width="38" height="36" rx="11" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <path d="M135 69 V82 M135 82 L130 77 M135 82 L140 77 M127 86 H143" stroke="#334155" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <rect x="68" y="60" width="38" height="36" rx="11" fill="#FFF1F2" stroke="#FECDD3"/>
+  <path d="M79 73 H95 M84 73 V70 H90 V73 M93 73 L92 86 H82 L81 73" stroke="#E11D48" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+  <!-- Divider -->
+  <line x1="68" y1="110" x2="576" y2="110" stroke="#E2E8F0" stroke-width="1.2"/>
+
+  <!-- Row 2 -->
+  <rect x="378" y="124" width="198" height="34" rx="17" fill="#F1F5F9" stroke="#CBD5E1"/>
+  <text x="477" y="146" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">3.1 Flash Lite Preview ⌄</text>
+  <circle cx="352" cy="141" r="5" fill="#10B981"/>
+  <text x="338" y="146" text-anchor="end" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#475569">k.tahdiri.com</text>
+  <rect x="68" y="124" width="96" height="34" rx="17" fill="#FFFFFF" stroke="#CBD5E1"/>
+  <text x="116" y="146" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12.5" font-weight="800" fill="#334155">17,702</text>
+</svg>

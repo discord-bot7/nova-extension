@@ -17,7 +17,9 @@
 // ============================================================================
 
 const GITHUB_REPO_SLUG = 'discord-bot7/nova-extension';
-const GITHUB_MANIFEST_RAW = `https://raw.githubusercontent.com/${GITHUB_REPO_SLUG}/main/manifest.json`;
+const GITHUB_RAW_BASE = `https://raw.githubusercontent.com/${GITHUB_REPO_SLUG}/main`;
+const GITHUB_MANIFEST_RAW = `${GITHUB_RAW_BASE}/manifest.json`;
+const GITHUB_CHANGELOG_RAW = `${GITHUB_RAW_BASE}/changelog.json`;
 
 const DEFAULT_SETTINGS = {
   apiKey: '',
@@ -104,7 +106,7 @@ const MAX_SCREENSHOTS = 5;
 let pendingScreenshots = []; // [{ id, visionDataUrl, thumbnailDataUrl, originalDataUrl, width, height }]
 let pendingSelectionText = '';
 
-// Lightbox, Area Crop, Voice Dictation, Safety Confirm, & Audio State
+// Lightbox, Area Crop, Voice Dictation, Safety Confirm, Changelog, & Audio State
 let activeLightboxSrc = '';
 let isAreaCropping = false;
 let speechRecognition = null;
@@ -112,6 +114,8 @@ let isRecordingVoice = false;
 let stoppedManuallyForConvId = null;
 let novaAudioCtx = null;
 let activeConfirmResolver = null;
+let localChangelogCache = null;
+let remoteChangelogCache = null;
 
 // Keep-alive Port
 let bgPort = null;
@@ -264,6 +268,18 @@ const el = {
   confirmModalTarget: document.getElementById('confirmModalTarget'),
   confirmModalCancelBtn: document.getElementById('confirmModalCancelBtn'),
   confirmModalOkBtn: document.getElementById('confirmModalOkBtn'),
+
+  // Visual Changelog / What's New Modal
+  openChangelogBtn: document.getElementById('openChangelogBtn'),
+  viewRemoteChangelogBtn: document.getElementById('viewRemoteChangelogBtn'),
+  settingsOpenChangelogBtn: document.getElementById('settingsOpenChangelogBtn'),
+  settingsVersionBadge: document.getElementById('settingsVersionBadge'),
+  changelogModal: document.getElementById('changelogModal'),
+  changelogModalTitle: document.getElementById('changelogModalTitle'),
+  changelogTopVersion: document.getElementById('changelogTopVersion'),
+  changelogBody: document.getElementById('changelogBody'),
+  closeChangelogBtn: document.getElementById('closeChangelogBtn'),
+  changelogGotItBtn: document.getElementById('changelogGotItBtn'),
 
   toastHost: document.getElementById('toastHost'),
   novaHoverTooltip: document.getElementById('novaHoverTooltip'),
@@ -3027,6 +3043,15 @@ function bindEvents() {
     el.githubUpdateBanner.classList.add('hidden');
   });
 
+  el.openChangelogBtn.addEventListener('click', () => openChangelogModal({ isRemotePreview: false }));
+  el.settingsOpenChangelogBtn.addEventListener('click', () => openChangelogModal({ isRemotePreview: false }));
+  el.viewRemoteChangelogBtn.addEventListener('click', () => openChangelogModal({ isRemotePreview: true }));
+  el.closeChangelogBtn.addEventListener('click', closeChangelogModal);
+  el.changelogGotItBtn.addEventListener('click', closeChangelogModal);
+  el.changelogModal.addEventListener('mousedown', (e) => {
+    if (e.target === el.changelogModal) closeChangelogModal();
+  });
+
   el.goToSettingsBtn.addEventListener('click', () => {
     switchMainTab('settings');
     setTimeout(() => el.apiKeyInput.focus(), 100);
@@ -3231,6 +3256,8 @@ function bindEvents() {
       closeHeaderModelPopover();
       if (!el.confirmActionModal.classList.contains('hidden')) {
         closeConfirmModal(false);
+      } else if (!el.changelogModal.classList.contains('hidden')) {
+        closeChangelogModal();
       } else if (isAreaCropping && typeof currentTabId === 'number') {
         chrome.tabs.sendMessage(currentTabId, { type: 'CANCEL_AREA_CROP' }).catch(() => {});
         isAreaCropping = false;
@@ -3261,8 +3288,168 @@ function bindEvents() {
 }
 
 // ============================================================================
-// GitHub Update Checker & Bootstrap
+// Visual Changelog / What's New Viewer & GitHub Update Checker
 // ============================================================================
+
+function buildChangelogSection(title, items, variant) {
+  if (!Array.isArray(items) || items.length === 0) return null;
+  const sec = document.createElement('div');
+  sec.className = `cl-section ${variant}`;
+  const head = document.createElement('div');
+  head.className = 'cl-section-title';
+  head.textContent = title;
+  const ul = document.createElement('ul');
+  ul.className = 'cl-section-ul';
+  for (const text of items) {
+    const li = document.createElement('li');
+    li.textContent = String(text || '');
+    ul.appendChild(li);
+  }
+  sec.appendChild(head);
+  sec.appendChild(ul);
+  return sec;
+}
+
+function resolveChangelogImageUrl(imgPath, isRemote) {
+  if (!imgPath) return '';
+  const clean = String(imgPath).replace(/^\/+/, '');
+  if (/^https:\/\//i.test(clean)) return clean;
+  return isRemote ? `${GITHUB_RAW_BASE}/${clean}` : chrome.runtime.getURL(clean);
+}
+
+function renderReleaseContentInto(container, rel, isRemote) {
+  if (rel.summary) {
+    const sum = document.createElement('p');
+    sum.className = 'cl-summary';
+    sum.textContent = rel.summary;
+    container.appendChild(sum);
+  }
+  if (rel.image) {
+    const src = resolveChangelogImageUrl(rel.image, isRemote);
+    const img = document.createElement('img');
+    img.className = 'cl-hero-img';
+    img.src = src;
+    img.alt = rel.title || `تحديث v${rel.version}`;
+    img.addEventListener('click', () => openImageLightbox(src));
+    container.appendChild(img);
+  }
+  const added = buildChangelogSection('✨ ما أضفناه', rel.added, 'added');
+  const fixed = buildChangelogSection('🐞 مشاكل تم حلّها', rel.fixed, 'fixed');
+  const changed = buildChangelogSection('⚡ تحسينات وتغييرات', rel.changed, 'changed');
+  if (added) container.appendChild(added);
+  if (fixed) container.appendChild(fixed);
+  if (changed) container.appendChild(changed);
+}
+
+function closeChangelogModal() {
+  el.changelogModal.classList.add('hidden');
+}
+
+async function loadLocalChangelog() {
+  if (localChangelogCache) return localChangelogCache;
+  try {
+    const res = await fetch(chrome.runtime.getURL('changelog.json'));
+    if (!res.ok) return null;
+    localChangelogCache = await res.json();
+    return localChangelogCache;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function openChangelogModal({ isRemotePreview = false, autoOpened = false } = {}) {
+  const localVer = chrome.runtime.getManifest().version || '2.5.0';
+  const source = isRemotePreview && remoteChangelogCache ? remoteChangelogCache : await loadLocalChangelog();
+  const releases = source && Array.isArray(source.releases) ? source.releases : [];
+
+  el.changelogBody.textContent = '';
+
+  if (releases.length === 0) {
+    el.changelogModalTitle.textContent = isRemotePreview ? 'تفاصيل التحديث القادم' : 'سجل التحديثات';
+    el.changelogTopVersion.textContent = `v${localVer}`;
+    const empty = document.createElement('div');
+    empty.className = 'drawer-empty';
+    empty.textContent = 'لا توجد ملاحظات تحديث متاحة حالياً.';
+    el.changelogBody.appendChild(empty);
+    el.changelogModal.classList.remove('hidden');
+    return;
+  }
+
+  const latest = releases[0];
+  el.changelogModalTitle.textContent = isRemotePreview
+    ? 'تحديث جديد متاح على GitHub'
+    : (autoOpened ? '🎉 تم تحديث Nova بنجاح!' : 'سجل التحديثات وما الجديد');
+  el.changelogTopVersion.textContent = `v${latest.version || localVer}`;
+
+  const hero = document.createElement('div');
+  hero.className = 'cl-hero-card';
+
+  const heroHead = document.createElement('div');
+  heroHead.className = 'cl-hero-head';
+  const verChip = document.createElement('span');
+  verChip.className = 'cl-ver-chip';
+  verChip.textContent = `الإصدار v${latest.version}`;
+  const dateEl = document.createElement('span');
+  dateEl.className = 'cl-date';
+  dateEl.textContent = latest.date || '';
+  heroHead.appendChild(verChip);
+  heroHead.appendChild(dateEl);
+
+  const titleEl = document.createElement('h3');
+  titleEl.className = 'cl-title';
+  titleEl.textContent = latest.title || `تحديث Nova v${latest.version}`;
+
+  hero.appendChild(heroHead);
+  hero.appendChild(titleEl);
+  renderReleaseContentInto(hero, latest, isRemotePreview);
+  el.changelogBody.appendChild(hero);
+
+  if (releases.length > 1) {
+    const histHeading = document.createElement('div');
+    histHeading.className = 'cl-history-heading';
+    histHeading.textContent = 'التحديثات السابقة';
+    el.changelogBody.appendChild(histHeading);
+
+    for (const rel of releases.slice(1)) {
+      const details = document.createElement('details');
+      details.className = 'cl-history-item';
+
+      const summary = document.createElement('summary');
+      const left = document.createElement('span');
+      left.textContent = rel.title || `تحديث v${rel.version}`;
+      const badge = document.createElement('span');
+      badge.className = 'cl-row-badge';
+      badge.textContent = `v${rel.version}`;
+      summary.appendChild(left);
+      summary.appendChild(badge);
+
+      const inner = document.createElement('div');
+      inner.className = 'cl-history-inner';
+      renderReleaseContentInto(inner, rel, isRemotePreview);
+
+      details.appendChild(summary);
+      details.appendChild(inner);
+      el.changelogBody.appendChild(details);
+    }
+  }
+
+  el.changelogModal.classList.remove('hidden');
+}
+
+async function initChangelogBadgeAndAutoShow() {
+  const localVer = chrome.runtime.getManifest().version || '2.5.0';
+  el.openChangelogBtn.textContent = `v${localVer}`;
+  el.settingsVersionBadge.textContent = `v${localVer}`;
+
+  try {
+    const data = await chrome.storage.local.get(['nova_last_seen_version']);
+    const lastSeen = data.nova_last_seen_version || '';
+    if (lastSeen !== localVer) {
+      await chrome.storage.local.set({ nova_last_seen_version: localVer });
+      await openChangelogModal({ isRemotePreview: false, autoOpened: true });
+    }
+  } catch (_) {}
+}
 
 function isNewerSemver(remoteVer, localVer) {
   const r = String(remoteVer || '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -3278,13 +3465,17 @@ function isNewerSemver(remoteVer, localVer) {
 
 async function checkForGitHubUpdate() {
   try {
-    const localVer = chrome.runtime.getManifest().version || '2.0.0';
+    const localVer = chrome.runtime.getManifest().version || '2.5.0';
     const res = await fetch(`${GITHUB_MANIFEST_RAW}?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
     const remoteManifest = await res.json();
     if (remoteManifest && remoteManifest.version && isNewerSemver(remoteManifest.version, localVer)) {
       el.updateBannerTitle.textContent = `تحديث جديد متاح لـ Nova (v${remoteManifest.version})`;
       el.updateDownloadLink.href = `https://github.com/${GITHUB_REPO_SLUG}/archive/refs/heads/main.zip`;
+      try {
+        const clRes = await fetch(`${GITHUB_CHANGELOG_RAW}?t=${Date.now()}`, { cache: 'no-store' });
+        if (clRes.ok) remoteChangelogCache = await clRes.json();
+      } catch (_) {}
       el.githubUpdateBanner.classList.remove('hidden');
     }
   } catch (_) {}
@@ -3487,6 +3678,7 @@ async function init() {
   await ensureLocalSettingsRecovered();
   await Promise.all([loadSettingsAndPrompts(), loadProfile(), loadSavedAnswers()]);
   await Promise.all([syncActiveBrowserTab(), refreshActiveConversation()]);
+  await initChangelogBadgeAndAutoShow();
   checkForGitHubUpdate();
 }
 
