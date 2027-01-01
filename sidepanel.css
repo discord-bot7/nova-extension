@@ -609,8 +609,6 @@ button, input, textarea, select {
   padding: 5px 11px;
   border-radius: 9px;
   text-decoration: none;
-  border: none;
-  cursor: pointer;
   transition: all 160ms var(--ease-spring);
 }
 
@@ -777,7 +775,15 @@ button, input, textarea, select {
   border-color: var(--accent);
   color: var(--accent);
   background: var(--accent-soft);
-  transform: rotate(90deg) scale(1.06);
+  transform: translateY(-1px);
+}
+
+.quick-add-btn svg {
+  transition: transform 200ms var(--ease-spring);
+}
+
+.quick-add-btn:hover svg {
+  transform: rotate(90deg);
 }
 
 /* ==========================================================================
@@ -1012,19 +1018,6 @@ button, input, textarea, select {
 
 .msg-user-copy-btn:active {
   transform: scale(0.95);
-}
-
-.msg-user-copy-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-@media (hover: none), (pointer: coarse) {
-  .msg-user-copy-btn {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
 }
 
 .msg-user-copy-btn.copied {
@@ -3202,294 +3195,222 @@ button, input, textarea, select {
   box-shadow: var(--shadow-sm);
 }
 
+/* ==========================================================================
+   V2.0.1 Universal Button Hover System:
+   Inline Morphing Text Labels + Smart Floating Hover Tooltip Pill
+   ========================================================================== */
+
+.hover-expand-btn {
+  width: auto !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.icon-btn.hover-expand-btn {
+  min-width: 32px;
+  padding: 0 8px;
+}
+
+.quick-add-btn.hover-expand-btn {
+  min-width: 28px;
+  border-radius: var(--radius-pill);
+  padding: 0 7px;
+}
+
+.mini-icon-btn.hover-expand-btn {
+  min-width: 28px;
+  padding: 0 7px;
+}
+
+.msg-icon-action.hover-expand-btn {
+  min-width: 26px;
+  padding: 0 6.5px;
+}
+
+.conv-act-btn.hover-expand-btn {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+}
+
+.mini-refresh-btn.hover-expand-btn {
+  min-width: 24px;
+  padding: 0 6px;
+}
+
+.sheet-circle-btn.hover-expand-btn {
+  min-width: 34px;
+  border-radius: var(--radius-pill);
+  padding: 0 9px;
+}
+
+.hover-expand-btn svg {
+  flex-shrink: 0;
+}
+
+.btn-hover-label {
+  display: inline-block;
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  margin-right: 0;
+  transform: translateX(4px);
+  transition: max-width 220ms var(--ease-spring),
+              opacity 170ms ease,
+              margin-right 200ms var(--ease-spring),
+              transform 200ms var(--ease-spring);
+}
+
+.hover-expand-btn:hover .btn-hover-label,
+.hover-expand-btn:focus-visible .btn-hover-label {
+  max-width: 84px;
+  opacity: 1;
+  margin-right: 5px;
+  transform: translateX(0);
+}
+
+/* Enhanced Tactile Hover States Across All Remaining Buttons */
+.nav-tab:not(.active):hover {
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--ink-primary);
+}
+
+.nav-tab svg,
+.mode-opt svg {
+  transition: transform 180ms var(--ease-spring);
+}
+
+.nav-tab:hover svg,
+.mode-opt:hover svg {
+  transform: translateY(-1px) scale(1.06);
+}
+
+.mode-opt:not(.active):hover {
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink-primary);
+}
+
+.drawer-tab:not(.active):hover {
+  background: #FFFFFF;
+  border-color: var(--accent-border);
+  color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
+}
+
+.icon-btn.danger-hover:hover,
+.mini-icon-btn.danger-hover:hover,
+.conv-act-btn.del:hover {
+  background: var(--rose-soft);
+  border-color: var(--rose-border);
+  color: var(--rose);
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.14);
+}
+
+.composer-icon-btn:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: translateY(-1.5px) scale(1.05);
+  box-shadow: 0 3px 10px var(--accent-glow);
+}
+
+.composer-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.ios-switch:hover .ios-slider {
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.saved-card {
+  transition: border-color 170ms ease, box-shadow 170ms ease, transform 170ms var(--ease-spring);
+}
+
+.saved-card:hover {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+/* Smart Viewport-Clamped Floating Hover Tooltip Pill */
+.nova-hover-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  max-width: 235px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  white-space: pre-line;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.24), 0 2px 6px rgba(15, 23, 42, 0.12);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px) scale(0.94);
+  transition: opacity 135ms var(--ease-spring),
+              transform 155ms var(--ease-spring),
+              visibility 135ms ease;
+}
+
+.nova-hover-tooltip.placement-bottom {
+  transform: translateY(-4px) scale(0.94);
+}
+
+.nova-hover-tooltip.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+
+.nova-hover-tooltip.is-danger {
+  background: linear-gradient(135deg, #E11D48 0%, #BE123C 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 22px rgba(225, 29, 72, 0.32);
+}
+
+.nova-hover-tooltip-arrow {
+  position: absolute;
+  left: var(--arrow-left, 50%);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: rgba(15, 23, 42, 0.94);
+  transform: rotate(45deg);
+}
+
+.nova-hover-tooltip.is-danger .nova-hover-tooltip-arrow {
+  background: #CF1742;
+}
+
+.nova-hover-tooltip.placement-top .nova-hover-tooltip-arrow {
+  bottom: -4px;
+}
+
+.nova-hover-tooltip.placement-bottom .nova-hover-tooltip-arrow {
+  top: -4px;
+}
+
 /* Reduced Motion Respect */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-/* Keep controls inside the side panel at every viewport width. */
-.app-header, .nav-wrap, .composer-dock {
-  flex-shrink: 0;
-}
-
-.header-right, .brand-info, .brand-title-row, .header-model-picker,
-.active-tab-pill, .tab-domain-text, .quick-prompts-scroll,
-.mode-segmented, .composer-box, .field-group, .toggle-info {
-  min-width: 0;
-}
-
-.header-right > .icon-btn, .header-left > .icon-btn,
-.token-pill, .model-pill-chevron, .nav-tab svg, .mode-opt svg {
-  flex-shrink: 0;
-}
-
-#tokenCountValue {
-  max-width: 8ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.brand-info {
-  flex: 1;
-}
-
-.brand-title-row {
-  flex-wrap: nowrap;
-}
-
-.header-model-picker {
-  flex: 0 1 auto;
-  max-width: 100%;
-}
-
-.model-pill-btn {
-  min-width: 0;
-  max-width: 100%;
-}
-
-.active-tab-pill {
-  max-width: min(100%, 175px);
-}
-
-.segmented-nav {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.mode-segmented {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.nav-tab, .mode-opt {
-  min-width: 0;
-}
-
-.nav-tab span, .mode-opt span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.custom-field-row {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
-}
-
-.accent-swatches {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.custom-fields-header, .label-row, .api-banner, .update-banner,
-.live-steps-top, .mode-bar, .screenshot-strip-head {
-  flex-wrap: wrap;
-}
-
-button:focus-visible, a:focus-visible, input:focus-visible,
-textarea:focus-visible, select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-@media (max-width: 480px) {
-  .app-header {
-    position: relative;
-    display: grid;
-    grid-template-columns: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "menu mark brand actions" "status status status model";
-    gap: 4px 8px;
-    padding: 9px 10px;
-  }
-
-  .header-right, .brand-info, .brand-title-row {
-    display: contents;
-  }
-
-  .drawer-trigger-btn { grid-area: menu; }
-  .brand-mark { grid-area: mark; }
-  .brand-name { grid-area: brand; }
-  .active-tab-pill { grid-area: status; }
-
-  .header-model-picker {
-    grid-area: model;
-    justify-self: end;
-    position: static;
-  }
-
-  .header-left {
-    grid-area: actions;
-    justify-self: end;
-    gap: 4px;
-  }
-
-  .header-left .token-pill {
-    margin: 0;
-  }
-
-  .header-left .icon-btn, .drawer-trigger-btn {
-    width: 36px;
-    height: 36px;
-  }
-
-  .model-pill-btn {
-    padding: 4px 8px;
-    max-width: min(100%, 180px);
-  }
-
-  .model-popover {
-    position: absolute;
-    top: calc(100% + 4px);
-    inset-inline: 10px;
-    width: auto;
-    max-height: min(310px, 55vh);
-  }
-
-  .nav-wrap, .composer-dock, .scroll-panel {
-    padding-inline: 10px;
-  }
-
-  .nav-tab {
-    padding: 8px 3px;
-    gap: 4px;
-    font-size: 12px;
-  }
-
-  .mode-bar {
-    gap: 5px;
-  }
-
-  .mode-segmented {
-    flex: 1 1 190px;
-  }
-
-  .mode-opt {
-    padding-inline: 4px;
-    gap: 3px;
-  }
-
-  .composer-box {
-    gap: 4px;
-  }
-
-  .composer-tools-cluster {
-    gap: 0;
-  }
-
-  .composer-tools-cluster .composer-icon-btn {
-    width: 32px;
-    height: 36px;
-  }
-
-  .section-card {
-    padding: 12px;
-  }
-}
-
-@media (max-width: 340px) {
-  .app-header {
-    column-gap: 4px;
-    padding-inline: 8px;
-  }
-
-  .header-left .icon-btn, .drawer-trigger-btn {
-    width: 30px;
-    height: 32px;
-  }
-
-  .token-pill {
-    padding-inline: 5px;
-    font-size: 10px;
-  }
-
-  .brand-mark {
-    width: 28px;
-    height: 28px;
-  }
-
-  .header-right {
-    gap: 5px;
-  }
-
-  .brand-title-row {
-    gap: 4px;
-  }
-
-  .nav-tab, .mode-opt {
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .composer-box {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .composer-input {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-
-  .composer-send-btn {
-    justify-self: end;
-  }
-
-  .accent-swatches {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .custom-field-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .custom-field-row input:first-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 400px) {
-  .app-header {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .header-right, .brand-info, .brand-title-row {
-    display: flex;
-  }
-
-  .header-right {
-    flex: none;
-  }
-
-  .header-left {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .header-left .token-pill {
-    margin-inline-end: auto;
-  }
-}
-
-#refreshNovaBtn.spinning svg {
-  animation: spin360 800ms linear infinite;
-}
-
-@media (max-height: 420px) {
-  html, body {
-    height: auto;
-    min-height: 100%;
-    overflow-y: auto;
-  }
-
-  .app-shell {
-    height: auto;
-    min-height: 100vh;
-  }
-
-  .chat-stream {
-    min-height: 110px;
-    max-height: 45vh;
   }
 }

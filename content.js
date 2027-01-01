@@ -354,9 +354,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (node.nodeType !== 1) return '';
 
     const tag = node.tagName.toLowerCase();
-    if (node.classList?.contains('am-math') && node.getAttribute('data-tex')) {
-      return ` ${node.getAttribute('data-tex').trim()} `;
-    }
     if (
       tag === 'script' ||
       tag === 'style' ||
@@ -543,64 +540,65 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
   function extractPageContent() {
     const obstacles = detectSecurityObstacles();
-    const root = document.querySelector('main, article, [role="main"]') || document.body;
-    const cleanClone = (source) => {
-      if (!source) return null;
-      const clone = source.cloneNode(true);
-      const originals = [source, ...source.querySelectorAll('*')];
-      const copies = [clone, ...clone.querySelectorAll('*')];
-      for (let i = originals.length - 1; i >= 1; i--) {
-        const original = originals[i];
-        const copy = copies[i];
-        if (!copy || !original) continue;
-        const tag = original.tagName.toLowerCase();
-        const style = window.getComputedStyle(original);
-        if (['script', 'style', 'noscript', 'template', 'iframe', 'canvas', 'audio', 'video',
-          'nova-ui-host', 'input', 'textarea', 'select', 'option'].includes(tag) ||
-          original.hasAttribute('contenteditable') || original.hasAttribute('hidden') ||
-          original.getAttribute('aria-hidden') === 'true' || style.display === 'none' ||
-          style.visibility === 'hidden' || parseFloat(style.opacity) === 0) copy.remove();
+    const metaDescEl = document.querySelector('meta[name="description"]');
+    const metaDescription = metaDescEl ? (metaDescEl.getAttribute('content') || '').trim() : '';
+
+    // Prefer semantic main/article container when substantial, fallback to body
+    const rootCandidate =
+      document.querySelector('main, article, [role="main"]') || document.body;
+
+    let rawText = '';
+    if (rootCandidate) {
+      const tagged = tagLiveVisualFractions(rootCandidate, null);
+      let clone;
+      try {
+        clone = rootCandidate.cloneNode(true);
+      } finally {
+        for (const el of tagged) el.removeAttribute('data-nova-vfrac');
       }
-      return clone;
-    };
-    let clone = cleanClone(root);
-    let rawText = clone ? serializeMathNode(clone).trim() : '';
-    if (rawText.length < 180 && root !== document.body) {
-      clone = cleanClone(document.body);
-      rawText = clone ? serializeMathNode(clone).trim() : '';
+
+      const junkSelectors =
+        'script, style, noscript, svg, template, iframe, canvas, audio, video, nova-ui-host, [aria-hidden="true"]';
+      const hasMath =
+        tagged.length > 0 ||
+        Boolean(clone.querySelector('math, mfrac, .katex, mjx-container, mjx-frac'));
+
+      if (hasMath) {
+        clone
+          .querySelectorAll('script, style, noscript, template, iframe, canvas, audio, video, nova-ui-host')
+          .forEach((n) => n.remove());
+        rawText = serializeMathNode(clone).trim();
+      } else {
+        clone.querySelectorAll(junkSelectors).forEach((n) => n.remove());
+        rawText = (clone.innerText || clone.textContent || '').trim();
+      }
     }
-    const visible = el => {
-      const style = window.getComputedStyle(el);
-      const rect = el.getBoundingClientRect();
-      return !el.closest('nova-ui-host, [hidden], [aria-hidden="true"]') &&
-        style.display !== 'none' && style.visibility !== 'hidden' &&
-        parseFloat(style.opacity) !== 0 && rect.width > 1 && rect.height > 1;
-    };
-    let cellBudget = 240;
-    const tables = Array.from(root.querySelectorAll('table, [role="table"], [role="grid"]'))
-      .filter(visible).slice(0, 8).map(table => {
-        const rows = Array.from(table.querySelectorAll('tr, [role="row"]'))
-          .filter(row => row.closest('table, [role="table"], [role="grid"]') === table && visible(row))
-          .slice(0, 30).map(row => Array.from(row.querySelectorAll('th, td, [role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]'))
-            .filter(cell => cell.closest('tr, [role="row"]') === row && visible(cell)).slice(0, 12)
-            .filter(() => cellBudget-- > 0).map(cell => ({
-              text: serializeMathNode(cleanClone(cell)).replace(/\s+/g, ' ').trim().slice(0, 180),
-              header: cell.tagName === 'TH' || /header$/.test(cell.getAttribute('role') || ''),
-              colSpan: Math.min(12, Number(cell.colSpan) || 1), rowSpan: Math.min(30, Number(cell.rowSpan) || 1)
-            })));
-        return { caption: (table.querySelector('caption')?.textContent || table.getAttribute('aria-label') || '').trim().slice(0, 160), rows };
-      });
-    const figures = Array.from(root.querySelectorAll('img, svg, canvas, [role="img"]'))
-      .filter(visible).slice(0, 20).map(el => ({
-        type: el.tagName.toLowerCase(),
-        description: (el.getAttribute('alt') || el.getAttribute('aria-label') ||
-          el.querySelector('title, desc')?.textContent || '').trim().slice(0, 250)
-      }));
+
+    // Fallback to body if main/article was almost empty
+    if (rawText.length < 180 && document.body && rootCandidate !== document.body) {
+      const bodyClone = document.body.cloneNode(true);
+      bodyClone
+        .querySelectorAll('script, style, noscript, svg, template, iframe, canvas, nova-ui-host')
+        .forEach((n) => n.remove());
+      rawText = (bodyClone.innerText || bodyClone.textContent || '').trim();
+    }
+
+    // Clean whitespace and cap cleanly to protect token budget (~1,800-2,500 tokens max)
+    const cleaned = rawText
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+      .slice(0, 6000);
+
     return {
-      ok: true, title: String(document.title || '').slice(0, 140),
-      url: location.origin, metaDescription: '',
-      text: rawText.replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim().slice(0, 6000),
-      tables, tablesMayBeTruncated: cellBudget <= 0, figures, hasCaptcha: obstacles.hasCaptcha, crossOriginIframes: obstacles.crossOriginIframes
+      ok: true,
+      title: document.title || '',
+      url: location.href,
+      metaDescription,
+      text: cleaned,
+      hasCaptcha: obstacles.hasCaptcha,
+      crossOriginIframes: obstacles.crossOriginIframes
     };
   }
 
@@ -608,30 +606,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   // 2. Interactive Element Scanner
   // =========================================================================
 
-  function isAccessibleDocument(doc) {
-    try {
-      for (let depth = 0; doc && depth < 12; depth++) {
-        if (doc === document) return true;
-        const frame = doc.defaultView?.frameElement;
-        if (!frame || !frame.isConnected || frame.contentDocument !== doc) return false;
-        doc = frame.ownerDocument;
-      }
-    } catch (_) {}
-    return false;
-  }
-
   function isElementVisible(el) {
     if (!el || el.nodeType !== 1) return false;
     if (el.closest('nova-ui-host')) return false;
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
 
-    const doc = el.ownerDocument;
-    if (doc && doc !== document) {
-      if (!isAccessibleDocument(doc)) return false;
-      const frame = doc.defaultView?.frameElement;
-      if (!frame || !isElementVisible(frame)) return false;
-    }
-    const style = (doc?.defaultView || window).getComputedStyle(el);
+    const style = window.getComputedStyle(el);
     if (
       style.display === 'none' ||
       style.visibility === 'hidden' ||
@@ -646,22 +626,13 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function resolveElementLabel(el) {
-    const choice = associatedChoice(el);
-    if (choice && el.tagName !== 'LABEL') {
-      const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (text) return text.slice(0, 120);
-    }
-    if (['BUTTON', 'A', 'LABEL'].includes(el.tagName)) {
-      const ownText = (el.innerText || el.textContent || '').trim();
-      if (ownText) return ownText.slice(0, 120);
-    }
     // 1. aria-labelledby
     const labelledBy = el.getAttribute('aria-labelledby');
     if (labelledBy) {
       const texts = labelledBy
         .split(/\s+/)
         .map((id) => {
-          const ref = el.getRootNode?.().getElementById?.(id) || document.getElementById(id);
+          const ref = document.getElementById(id);
           return ref ? (ref.innerText || ref.textContent || '').trim() : '';
         })
         .filter(Boolean);
@@ -673,26 +644,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (ariaLabel) return ariaLabel.slice(0, 120);
 
     // 3. Explicit <label for="...">
-    if (el.labels?.length) {
-      const labelText = Array.from(el.labels, label => (label.innerText || label.textContent || '').trim()).filter(Boolean).join(' ');
-      if (labelText) return labelText.slice(0, 120);
-    }
-    if (el.tagName === 'INPUT' && ['radio', 'checkbox'].includes(el.type)) {
-      const next = el.nextElementSibling;
-      const nextText = next && ['SPAN', 'STRONG', 'B', 'P'].includes(next.tagName)
-        ? (next.innerText || next.textContent || '').trim() : '';
-      if (nextText && nextText.length <= 120) return nextText;
-      const parent = el.parentElement;
-      if (parent && ['DIV', 'SPAN', 'LI'].includes(parent.tagName) &&
-        parent.querySelectorAll('input[type="radio"], input[type="checkbox"]').length === 1 &&
-        !parent.querySelector('button, select, textarea, a[href]')) {
-        const text = (parent.innerText || parent.textContent || '').trim();
-        if (text && text.length <= 120) return text;
-      }
-    }
     if (el.id) {
       try {
-        const labelEl = (el.getRootNode?.() || document).querySelector(`label[for="${CSS.escape(el.id)}"]`);
+        const labelEl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
         if (labelEl) {
           const txt = (labelEl.innerText || labelEl.textContent || '').trim();
           if (txt) return txt.slice(0, 120);
@@ -704,7 +658,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const wrappingLabel = el.closest('label');
     if (wrappingLabel) {
       const clone = wrappingLabel.cloneNode(true);
-      clone.querySelectorAll('input, select, textarea, [contenteditable]').forEach((n) => n.remove());
+      clone.querySelectorAll('input, select, textarea').forEach((n) => n.remove());
       const txt = (clone.innerText || clone.textContent || '').trim();
       if (txt) return txt.slice(0, 120);
     }
@@ -716,13 +670,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const title = (el.getAttribute('title') || '').trim();
     if (title) return title.slice(0, 120);
 
-    if (['button', 'link', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch'].includes(el.getAttribute('role')) ||
-      isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || discoveredSelectOptions.has(el) ||
-      (isSelectTrigger(el) && !['INPUT', 'SELECT'].includes(el.tagName))) {
-      const ownText = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (ownText) return ownText.slice(0, 120);
-    }
-
     // 6. Nearby preceding label/text inside same container
     const prev = el.previousElementSibling;
     if (prev && ['LABEL', 'SPAN', 'DIV', 'P'].includes(prev.tagName)) {
@@ -733,304 +680,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     return '';
   }
 
-  const agentElements = new Map();
-  const visualAnchors = new Map();
-  const preparedActions = new Map();
-  let discoveredSelectOptions = new WeakSet();
-  let selectOptionOwners = new WeakMap();
-  let lastOpenedSelectTrigger = null;
-  let selectOpenBaselines = new WeakMap();
-  const knownSelectTriggers = new WeakSet();
-  const hoverCandidateSelector = '[onmouseenter], [onmouseover], [onpointerenter], [data-hover], [aria-haspopup], .has-submenu, .menu-item, .nav-item, .dropdown';
-  const visualQuestionKeys = new WeakMap();
-  let visualQuestionSerial = 0;
-  const backgroundFigureSelector = '[style*="background" i], [class*="diagram" i], [class*="figure" i], [class*="image" i], [class*="graph" i]';
-  function backgroundFigureSource(el) {
-    if (!el.matches(backgroundFigureSelector)) return '';
-    const background = (el.ownerDocument.defaultView || window).getComputedStyle(el).backgroundImage || '';
-    return /url\(|image-set\(/i.test(background) ? background : '';
-  }
-  const questionCardSelector = '.question-card, .q-card, .question, [data-question], [data-question-id], .quiz-item, .form-question, .question-item, .question-block, .question-container, .question-wrapper';
-  let expandedQuestionScopes = new WeakMap();
-  function canExpandQuestionScope(parent, base) {
-    if (['BODY', 'HTML', 'MAIN'].includes(parent.tagName)) return false;
-    const cards = Array.from(parent.querySelectorAll(questionCardSelector + ', fieldset, [role="radiogroup"]'));
-    if (cards.some(card => card !== base && !card.contains(base) && !base.contains(card))) return false;
-    const controls = Array.from(parent.querySelectorAll('input, select, textarea, [role="radio"], [role="checkbox"]'));
-    if (controls.length > 30) return false;
-    const radioNames = new Set(controls.filter(c => c.type === 'radio' && c.name).map(c => c.name));
-    return radioNames.size <= 1;
-  }
-  function questionScope(el) {
-    const explicit = el.closest(questionCardSelector) || el.closest('fieldset, [role="radiogroup"], [role="group"]');
-    if (explicit) {
-      if (expandedQuestionScopes.has(explicit)) return expandedQuestionScopes.get(explicit);
-      let scope = explicit;
-      const hasFigures = questionFigures(explicit).length > 0;
-      if (!hasFigures || explicit.matches('fieldset, [role="radiogroup"], [role="group"]')) {
-        for (let parent = explicit.parentElement, depth = 0; parent && depth < 4; parent = parent.parentElement, depth++) {
-          if (!canExpandQuestionScope(parent, explicit)) break;
-          if (questionFigures(parent).some(figure => !explicit.contains(figure))) { scope = parent; break; }
-        }
-      }
-      expandedQuestionScopes.set(explicit, scope);
-      return scope;
-    }
-    let scope = null;
-    for (let parent = el.parentElement, depth = 0; parent && depth < 5 && !['BODY', 'HTML', 'MAIN', 'FORM'].includes(parent.tagName); parent = parent.parentElement, depth++) {
-      if (!canExpandQuestionScope(parent, el)) break;
-      if (parent.querySelectorAll('h1, h2, h3, h4, legend').length > 1) break;
-      if (parent.querySelector('img, svg, canvas, [role="img"], ' + backgroundFigureSelector) && questionFigures(parent).length) scope = parent;
-    }
-    return scope;
-  }
-  function questionFigures(scope) {
-    return Array.from(scope.querySelectorAll('img, svg, canvas, [role="img"], iframe, ' + backgroundFigureSelector)).filter(el => {
-      if (el.closest('[aria-hidden="true"], [role="presentation"], [role="none"]')) return false;
-      if (el.parentElement?.closest('svg, [role="img"]')) return false;
-      const standard = el.matches('img, svg, canvas, [role="img"], iframe');
-      if (!standard && (!backgroundFigureSource(el) || el.querySelector('img, svg, canvas, [role="img"]'))) return false;
-      if (el.tagName.toLowerCase() === 'svg' && el.closest('button, a, [role="button"]') && el.getAttribute('role') !== 'img') return false;
-      const pendingImage = el.tagName === 'IMG' && (!el.complete || !el.naturalWidth) &&
-        Boolean(el.getAttribute('src') || el.getAttribute('data-src') || el.getAttribute('srcset'));
-      if (!isElementVisible(el)) {
-        const style = (el.ownerDocument.defaultView || window).getComputedStyle(el);
-        return pendingImage && style.display !== 'none' && style.visibility !== 'hidden';
-      }
-      const r = el.getBoundingClientRect();
-      const image = !standard || ['img', 'canvas', 'iframe'].includes(el.tagName.toLowerCase());
-      return pendingImage || (r.width >= (image ? 24 : 64) && r.height >= (image ? 20 : 40));
-    });
-  }
-  function questionVisualContext(el, cache) {
-    const scope = questionScope(el);
-    if (!scope) return null;
-    if (cache?.has(scope)) return cache.get(scope)?.context || null;
-    const figures = questionFigures(scope);
-    if (!figures.length) { cache?.set(scope, null); return null; }
-    const heading = scope.querySelector('.q-text, .q-prompt, legend, [data-question-title]');
-    const signature = [heading?.textContent || '', ...figures.map(fig =>
-      fig.currentSrc || fig.getAttribute('src') || backgroundFigureSource(fig) || (fig.tagName.toLowerCase() === 'svg' ? fig.outerHTML : fig.getAttribute('aria-label') || '') +
-      ':' + fig.getBoundingClientRect().width + ':' + fig.getBoundingClientRect().height)].join('|').slice(0, 30000);
-    let record = visualQuestionKeys.get(scope);
-    if (!record || record.signature !== signature) {
-      record = { key: 'visual_question_' + (++visualQuestionSerial), signature };
-      visualQuestionKeys.set(scope, record);
-    }
-    const context = { key: record.key, figureCount: figures.length };
-    cache?.set(scope, { context, figures });
-    return context;
-  }
-  function visualOptionIndexes(el, cache) {
-    const scope = questionScope(el);
-    const figures = cache.get(scope)?.figures || [];
-    const control = associatedChoice(el) || el;
-    const holders = [el, el.closest('label, .answer-option, .answer-choice, [role="radio"], [role="checkbox"], button'),
-      ...Array.from(control.labels || [])].filter(Boolean);
-    return figures.flatMap((figure, index) => holders.some(holder => holder.contains(figure)) ? [index + 1] : []);
-  }
-  const selectPopupSelector = '[role="listbox"], [role="menu"], .select-options, .dropdown-menu, [data-select-options], .select2-results__options, .choices__list--dropdown, .dropdown-content, .select-menu, .options, .mq-cs-list';
-  let selectOptionIds = new WeakMap();
-  let selectOptionSerial = 0;
-  const protectedElements = new WeakSet();
-  let activeActionGuard = null;
-  let virtualHoverTarget = null;
-  function verifyActiveAction() {
-    if (activeActionGuard && !activeActionGuard()) throw new Error("تغير العنصر أو الصفحة.");
-  }
-
-  function associatedChoice(el) {
-    const control = el.tagName === 'LABEL' ? el.control : null;
-    if (control && control.tagName === 'INPUT' && ['radio', 'checkbox'].includes(control.type)) return control;
-    const namedChoice = el.matches?.('.answer-option, .answer-choice, .choice, .option, .radio-option, .radio, [data-option], [role="radio"], [role="checkbox"]');
-    const simpleWrapper = ['DIV', 'SPAN', 'LI'].includes(el.tagName) &&
-      (el.innerText || el.textContent || '').trim().length > 0 &&
-      (el.innerText || el.textContent || '').trim().length <= 160;
-    if (namedChoice || simpleWrapper) {
-      const inputs = el.querySelectorAll('input[type="radio"], input[type="checkbox"]');
-      if (inputs.length === 1 && !isElementVisible(inputs[0]) &&
-        !el.querySelector('button, select, textarea, a[href], input:not([type="radio"]):not([type="checkbox"])')) return inputs[0];
-    }
-    return null;
-  }
-
-  function choiceProxy(input) {
-    if (!['radio', 'checkbox'].includes(input.type)) return null;
-    for (const label of Array.from(input.labels || [])) {
-      if (isElementVisible(label)) return label;
-    }
-    for (let parent = input.parentElement, depth = 0; parent && depth < 4; parent = parent.parentElement, depth++) {
-      if (parent.tagName === 'LABEL' && parent.control === input && isElementVisible(parent)) return parent;
-      if (associatedChoice(parent) === input && isElementVisible(parent)) return parent;
-    }
-    return null;
-  }
-
-  function isDragSource(el) {
-    return el.getAttribute('draggable') === 'true';
-  }
-
-  function isSelectTrigger(el) {
-    const found = knownSelectTriggers.has(el) || el.tagName === 'SELECT' || el.getAttribute('role') === 'combobox' ||
-      ['listbox', 'menu'].includes(el.getAttribute('aria-haspopup')) ||
-      (el.tagName === 'BUTTON' && /^(اختر|اختيار|choose|select)(\s|[.…]|$)/i.test((el.innerText || el.textContent || '').trim()) &&
-        Boolean(el.closest('tr, [role="row"], fieldset, .match-row, .matching-row, .match-item, [class*="question" i]'))) ||
-      Boolean(el.matches?.('.select-trigger, .dropdown-toggle, [data-select-trigger], .select2-selection, .choices__inner'));
-    if (found) knownSelectTriggers.add(el);
-    return found;
-  }
-
-  function selectContext(el) {
-    const row = el.closest('tr, [role="row"], .match-row, .matching-row, .match-item');
-    if (!row) return '';
-    const copy = row.cloneNode(true);
-    copy.querySelectorAll('select, input, button, textarea, script, style, [hidden], [aria-hidden="true"], [role="combobox"], .select-trigger, .dropdown-toggle, .select2-selection, .choices__inner, [data-select-trigger]').forEach(n => n.remove());
-    return serializeMathNode(copy).replace(/\s+/g, ' ').trim().slice(0, 200);
-  }
-
-  function selectOptionText(node) {
-    return serializeMathNode(node).replace(/\s+/g, ' ').trim().replace(/[✓✔]$/, '').trim();
-  }
-
-  function figureViewportCrop(element) {
-    const r = element.getBoundingClientRect();
-    let x = r.left, y = r.top, width = r.width, height = r.height, clipped = false;
-    let doc = element.ownerDocument;
-    try {
-      while (doc !== document) {
-        const frame = doc.defaultView?.frameElement;
-        if (!frame) return null;
-        const box = frame.getBoundingClientRect();
-        const sx = box.width / (frame.offsetWidth || box.width), sy = box.height / (frame.offsetHeight || box.height);
-        const left = box.left + frame.clientLeft * sx, top = box.top + frame.clientTop * sy;
-        x = left + x * sx; y = top + y * sy; width *= sx; height *= sy;
-        const right = Math.min(x + width, left + frame.clientWidth * sx);
-        const bottom = Math.min(y + height, top + frame.clientHeight * sy);
-        const nextX = Math.max(x, left), nextY = Math.max(y, top);
-        clipped = clipped || nextX > x || nextY > y || right < x + width || bottom < y + height;
-        x = nextX; y = nextY; width = Math.max(0, right - x); height = Math.max(0, bottom - y);
-        doc = frame.ownerDocument;
-      }
-    } catch (_) { return null; }
-    return { x, y, width, height, clipped, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
-  }
-
-  function readQuestionFigure(id, index) {
-    const target = findAgentElement(id);
-    const scope = target && questionScope(target);
-    const figure = scope && questionFigures(scope)[index];
-    if (!figure || !['IMG', 'CANVAS'].includes(figure.tagName)) return { ok: false };
-    try {
-      const width = figure.tagName === 'IMG' ? figure.naturalWidth : figure.width;
-      const height = figure.tagName === 'IMG' ? figure.naturalHeight : figure.height;
-      if (!width || !height) return { ok: false };
-      const scale = Math.min(1, 2048 / Math.max(width, height));
-      const canvas = figure.ownerDocument.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(width * scale));
-      canvas.height = Math.max(1, Math.round(height * scale));
-      canvas.getContext('2d').drawImage(figure, 0, 0, canvas.width, canvas.height);
-      const data = canvas.toDataURL('image/png');
-      return /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data) && data.length <= 16000000
-        ? { ok: true, data } : { ok: false };
-    } catch (_) { return { ok: false }; }
-  }
-
-  function positionVisualContext(id, figureIndex = -1, scopedOnly = false) {
-    const target = findAgentElement(id);
-    if (!target || !isElementVisible(target)) return { ok: false, error: 'أعد مسح السؤال أولاً.' };
-    const scope = questionScope(target) || target.closest('tr, .match-row, .matching-row') ||
-      target.parentElement?.parentElement || target;
-    const doc = target.ownerDocument;
-    const scoped = questionFigures(scope);
-    const candidates = scopedOnly ? scoped : scoped.length ? scoped : Array.from(new Set([
-      ...scope.querySelectorAll('img, svg, canvas, [role="img"], iframe'),
-      ...doc.querySelectorAll('figure img, figure svg, figure canvas, img, svg, canvas, [role="img"], iframe')
-    ])).filter(el => {
-      if (!isElementVisible(el)) return false;
-      const r = el.getBoundingClientRect();
-      return r.width >= 80 && r.height >= 45;
-    });
-    const targetRect = target.getBoundingClientRect();
-    const distance = el => {
-      const r = el.getBoundingClientRect();
-      return (scope.contains(el) ? 0 : 10000) + Math.abs((r.top + r.bottom - targetRect.top - targetRect.bottom) / 2);
-    };
-    if (!scopedOnly) candidates.sort((a, b) => distance(a) - distance(b));
-    const figures = scopedOnly ? candidates : candidates.slice(0, 2);
-    const destination = figureIndex < 0 ? scope : figures[figureIndex];
-    if (!destination) return { ok: false, error: 'لم يُعثر على شكل مرئي قريب.' };
-    const positioned = figureIndex < 0 && scope.getBoundingClientRect().height > window.innerHeight * 0.8 ? target : destination;
-    if (!scopedOnly || figureIndex >= 0) positioned.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-    const copy = scope.cloneNode(true);
-    copy.querySelectorAll('input, textarea, select, script, style, [contenteditable], [hidden], [aria-hidden="true"]').forEach(n => n.remove());
-    const heading = scope.querySelector('.q-text, .q-prompt, legend');
-    const questionText = [heading ? selectOptionText(heading) : '', selectOptionText(copy)].filter(Boolean).join(' ');
-    const crop = figureIndex >= 0 ? figureViewportCrop(destination) : null;
-    const figureLabel = figureIndex >= 0 ? [
-      destination.getAttribute('alt') || destination.getAttribute('aria-label') || '',
-      destination.closest('label, .answer-option, .answer-choice, [role="radio"], [role="option"]')?.textContent || ''
-    ].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 180) : '';
-    return { ok: true, figureCount: figures.length, totalFigures: candidates.length,
-      questionText: questionText.slice(0, 4000), crop, figureLabel,
-      imageReady: figureIndex < 0 || destination.tagName !== 'IMG' || (destination.complete && destination.naturalWidth > 0),
-      scrollPosition: scopedOnly && figureIndex < 0 ? { x: window.scrollX, y: window.scrollY } : null };
-  }
-
-  function isDropTarget(el) {
-    return el.hasAttribute('data-dropzone') || el.hasAttribute('data-drop-target') ||
-      el.hasAttribute('ondrop') || el.hasAttribute('aria-dropeffect') ||
-      Boolean(el.matches?.('.dropzone, .drop-zone'));
-  }
-
-  function isCustomChoice(el) {
-    if (['INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'A', 'LABEL'].includes(el.tagName) || el.getAttribute('role')) return false;
-    if (!el.matches?.('.answer-option, .answer-choice, .choice, [data-option], [tabindex="0"][onclick]')) return false;
-    if (!el.closest('fieldset, [role="radiogroup"], [role="listbox"], .q-card, [class*="question" i]')) return false;
-    return !el.querySelector('input, button, select, textarea, a[href], [role="button"], [role="radio"], [role="checkbox"]');
-  }
-
-  function interactiveCandidates(selector) {
-    const roots = [document], found = new Set();
-    let inspected = 0;
-    for (let i = 0; i < roots.length && i < 100; i++) {
-      const root = roots[i];
-      for (const el of root.querySelectorAll(selector)) {
-        if (el.tagName === 'INPUT' && ['radio', 'checkbox'].includes(el.type) && !isElementVisible(el)) {
-          const proxy = choiceProxy(el);
-          if (proxy) found.add(proxy);
-          continue;
-        }
-        if (el.tagName === 'LABEL') {
-          const control = associatedChoice(el);
-          if (!control || isElementVisible(control)) continue;
-        }
-        if (isElementVisible(el)) found.add(el);
-      }
-      for (const el of root.querySelectorAll('*')) {
-        if (++inspected > 12000) break;
-        if (el.shadowRoot && !el.closest('nova-ui-host')) roots.push(el.shadowRoot);
-        if (['IFRAME', 'FRAME'].includes(el.tagName) && isElementVisible(el)) {
-          try {
-            const doc = el.contentDocument;
-            if (doc && isAccessibleDocument(doc)) roots.push(doc);
-          } catch (_) {}
-        }
-      }
-      if (inspected > 12000) break;
-    }
-    return Array.from(found);
-  }
-
   function scanInteractiveElements(offset = 0) {
-    // References stay in the isolated content-script world.
-    agentElements.clear();
-    expandedQuestionScopes = new WeakMap();
-    preparedActions.clear();
-    discoveredSelectOptions = new WeakSet();
-    selectOptionOwners = new WeakMap();
-    lastOpenedSelectTrigger = null;
-    selectOpenBaselines = new WeakMap();
-    selectOptionIds = new WeakMap();
+    // Clear old temporary markers
+    document.querySelectorAll('[data-agent-id]').forEach((el) => {
+      el.removeAttribute('data-agent-id');
+    });
 
     const selector = [
       'input:not([type="hidden"])',
@@ -1045,32 +699,17 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       '[role="radio"]',
       '[role="switch"]',
       '[role="textbox"]',
-      '[role="option"]',
-      '[role="menuitem"]',
-      '[role="menuitemradio"]',
-      '[role="menuitemcheckbox"]',
-      '[role="tab"]',
-      '[aria-haspopup="listbox"]',
-      '[aria-haspopup="menu"]',
-      '.select-trigger, .dropdown-toggle, [data-select-trigger], .select2-selection, .choices__inner',
-      'label',
-      '[draggable="true"]',
-      '[ondrop]',
-      '[data-dropzone]',
-      '[data-drop-target]',
-      '[aria-dropeffect]',
-      '.dropzone, .drop-zone',
-      '.answer-option, .answer-choice, .choice, .option, .radio-option, .radio, [data-option], [tabindex="0"][onclick]',
-      hoverCandidateSelector,
       '[contenteditable="true"]'
     ].join(', ');
 
     // Keep natural DOM order and tag up to 600 visible interactive elements so long forms are 100% addressable
-    const candidates = interactiveCandidates(selector).slice(0, 600);
+    const candidates = Array.from(document.querySelectorAll(selector))
+      .filter(isElementVisible)
+      .slice(0, 600);
 
     let hasPasswordField = false;
     candidates.forEach((el, idx) => {
-      agentElements.set(String(idx + 1), el);
+      el.setAttribute('data-agent-id', String(idx + 1));
       if (el.tagName === 'INPUT' && (el.getAttribute('type') || '').toLowerCase() === 'password') {
         hasPasswordField = true;
       }
@@ -1081,49 +720,21 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const windowSlice = candidates.slice(start, start + pageSize);
     const elements = [];
     const groupCtxCache = new WeakMap();
-    const visualCtxCache = new WeakMap();
-    const radioScopes = new Map();
-    const radioGroups = [];
-    const radioGroupFor = el => {
-      const input = associatedChoice(el) || el;
-      const role = el.getAttribute('role');
-      if (input.type !== 'radio' && role !== 'radio' && role !== 'menuitemradio') return null;
-      const scope = input.form || input.getRootNode?.() || document;
-      const name = input.name || el.closest('[role="radiogroup"], fieldset, .q-card, [class*="question" i]') || el.parentElement || el;
-      if (!radioScopes.has(scope)) radioScopes.set(scope, new Map());
-      const groups = radioScopes.get(scope);
-      if (!groups.has(name)) {
-        const group = { id: String(radioGroups.length + 1), options: 0, selected: 0 };
-        groups.set(name, group);
-        radioGroups.push(group);
-      }
-      return groups.get(name);
-    };
-    const groupByElement = new Map();
-    for (const el of candidates) {
-      const group = radioGroupFor(el);
-      if (!group) continue;
-      const input = associatedChoice(el) || el;
-      const selected = typeof input.checked === 'boolean' ? input.checked : el.getAttribute('aria-checked') === 'true';
-      group.options++;
-      if (selected) group.selected++;
-      groupByElement.set(el, group.id);
-    }
 
     const extractGroupContext = (el) => {
       const container = el.closest('fieldset, [role="radiogroup"], [role="group"], .q-card, [class*="question" i]');
       if (!container) return '';
       if (groupCtxCache.has(container)) return groupCtxCache.get(container);
 
-        const promptNode =
-        container.querySelector('legend, .q-prompt, .q-text, [class*="prompt" i], [class*="title" i], h3, h4, p') ||
+      const promptNode =
+        container.querySelector('legend, .q-prompt, [class*="prompt" i], [class*="title" i], h3, h4, p') ||
         container;
 
       const tagged = tagLiveVisualFractions(promptNode, null);
       let txt = '';
       try {
         const clone = promptNode.cloneNode(true);
-        clone.querySelectorAll('input, select, textarea, button, [contenteditable], .options-grid, .feedback-box').forEach((n) => n.remove());
+        clone.querySelectorAll('input, select, textarea, button, .options-grid, .feedback-box').forEach((n) => n.remove());
         txt = serializeMathNode(clone)
           .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
           .replace(/\s+/g, ' ')
@@ -1143,11 +754,21 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       const tag = el.tagName.toLowerCase();
       const type = (el.getAttribute('type') || '').toLowerCase();
       const role = (el.getAttribute('role') || '').toLowerCase();
+      const isPassword = tag === 'input' && type === 'password';
+      const isProtected = isPassword || el.getAttribute('data-nova-protected') === 'true';
+
       const label = resolveElementLabel(el);
-      const text = ['button', 'a', 'label'].includes(tag) || ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(role) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || el.matches(hoverCandidateSelector)
-        ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100) : '';
-      // Existing field values are never sent to the model.
-      const value = '';
+      const text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+
+      let value = '';
+      if (isProtected) {
+        const hasVal = Boolean((el.value || el.textContent || '').length);
+        value = hasVal ? '[PROTECTED]' : '';
+      } else if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+        value = String(el.value || '').slice(0, 140);
+      } else if (el.getAttribute('contenteditable') === 'true') {
+        value = (el.innerText || '').trim().slice(0, 140);
+      }
 
       const entry = {
         id,
@@ -1159,40 +780,14 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       };
 
       if (el.name) entry.name = el.name;
-      if (groupByElement.has(el)) entry.radioGroup = groupByElement.get(el);
-      if (isDragSource(el)) entry.canDrag = true;
-      if (isDropTarget(el)) entry.canDrop = true;
-      if (validActionTarget(el, 'hover')) entry.canHover = true;
-      if (isSelectTrigger(el)) entry.canInspectSelect = true;
-      if (isSelectTrigger(el)) {
-        const prompt = selectContext(el);
-        if (prompt) entry.matchPrompt = prompt;
-      }
-      const visual = questionVisualContext(el, visualCtxCache);
-      if (visual) {
-        entry.visualContext = visual;
-        const indexes = visualOptionIndexes(el, visualCtxCache);
-        if (indexes.length) entry.visualOptionIndexes = indexes;
-      }
-      if (isCustomChoice(el)) {
-        entry.type = 'custom-choice';
-        if (!entry.label) entry.label = text;
-      }
       if (el.required || el.getAttribute('aria-required') === 'true') entry.required = true;
       if (type === 'checkbox' || type === 'radio' || role === 'checkbox' || role === 'radio' || role === 'switch') {
         entry.checked = typeof el.checked === 'boolean' ? el.checked : el.getAttribute('aria-checked') === 'true';
       }
-      const choice = associatedChoice(el);
-      if (choice) {
-        entry.type = choice.type;
-        entry.checked = choice.checked;
-      }
-      if (el.hasAttribute('aria-selected')) entry.selected = el.getAttribute('aria-selected') === 'true';
       if (tag === 'select') {
-        entry.optionCount = el.options.length;
-        entry.selectedIndex = el.selectedIndex;
-        entry.options = Array.from(el.options).slice(0, 12)
-          .map((opt) => (opt.text || '').trim().slice(0, 120));
+        entry.options = Array.from(el.options)
+          .slice(0, 12)
+          .map((opt) => (opt.text || opt.value || '').trim().slice(0, 40));
       }
 
       const groupCtx = extractGroupContext(el);
@@ -1206,15 +801,13 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     return {
       ok: true,
-      url: location.origin,
+      url: location.href,
       totalScanned: candidates.length,
       offset: start,
       returnedCount: elements.length,
       hasMore: nextOffset !== null,
       nextOffset,
       hasPasswordField,
-      radioSummary: { groups: radioGroups.length, unanswered: radioGroups.filter(g => !g.selected).length,
-        unansweredGroups: radioGroups.filter(g => !g.selected).slice(0, 120).map(g => g.id) },
       hasCaptcha: obstacles.hasCaptcha,
       crossOriginIframes: obstacles.crossOriginIframes,
       elements
@@ -1222,436 +815,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   }
 
   function findAgentElement(id) {
-    const el = agentElements.get(String(id)) || visualAnchors.get(String(id));
-    return el && el.isConnected && isAccessibleDocument(el.ownerDocument) ? el : null;
-  }
-
-  function scanQuestionVisuals(offset = 0) {
-    expandedQuestionScopes = new WeakMap();
-    visualAnchors.clear();
-    const cache = new WeakMap(), groups = new Map();
-    const controls = interactiveCandidates('input:not([type="hidden"]), textarea, select, button, [role="radio"], [role="checkbox"], [role="combobox"], .answer-option, .answer-choice, .mq-cs-btn').slice(0, 3000);
-    for (const control of controls) {
-      if (control.matches('button[type="submit"], input[type="submit"], input[type="password"]')) continue;
-      if (control.tagName === 'BUTTON' && !control.matches('.mq-cs-btn, [role="radio"], [role="checkbox"], [role="combobox"]') &&
-        !control.closest(questionCardSelector)) continue;
-      const visual = questionVisualContext(control, cache);
-      if (!visual || groups.has(visual.key)) continue;
-      const scope = questionScope(control);
-      const copy = scope.cloneNode(true);
-      copy.querySelectorAll('input, select, textarea, script, style, [hidden], [aria-hidden="true"], [contenteditable]').forEach(n => n.remove());
-      const id = 'visual_anchor_' + visual.key;
-      visualAnchors.set(id, control);
-      groups.set(visual.key, { id, key: visual.key, figureCount: visual.figureCount,
-        questionText: selectOptionText(copy).slice(0, 1800) });
-    }
-    const all = [...groups.values()], start = Math.max(0, Math.floor(Number(offset) || 0)), size = 24;
-    return { ok: true, groups: all.slice(start, start + size), total: all.length,
-      nextOffset: start + size < all.length ? start + size : null };
-  }
-
-  function readSelectOptions(id, offset = 0, element = null) {
-    const trigger = element || findAgentElement(id);
-    if (!trigger || !isElementVisible(trigger) || !isSelectTrigger(trigger)) {
-      return { ok: false, error: 'القائمة غير صالحة. أعد مسح الصفحة.' };
-    }
-    const start = Math.max(0, Math.floor(Number(offset) || 0));
-    const describe = (text, index, disabled, selected, optionId) => ({
-      text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 180), index, disabled, selected, optionId
-    });
-    if (trigger.tagName !== 'SELECT' && trigger.getAttribute('aria-expanded') === 'false') {
-      return { ok: true, native: false, options: [], total: 0, nextOffset: null, needsOpen: true, isOpen: false };
-    }
-    let options, total, truncated = false, observedOpen = false;
-    if (trigger.tagName === 'SELECT') {
-      total = trigger.options.length;
-      options = Array.from(trigger.options).slice(start, start + 100).map((o, i) =>
-        describe(o.text, start + i, o.disabled || Boolean(o.parentElement?.disabled), o.selected));
-    } else {
-      const doc = trigger.ownerDocument;
-      const root = trigger.getRootNode();
-      const linked = (trigger.getAttribute('aria-controls') || trigger.getAttribute('aria-owns') || '')
-        .split(/\s+/).filter(Boolean).map(key => root.getElementById?.(key) || doc.getElementById(key)).filter(Boolean);
-      let containers = linked.filter(isElementVisible);
-      if (!containers.length) {
-        const visible = Array.from(root.querySelectorAll(selectPopupSelector))
-          .filter(isElementVisible);
-        const baseline = selectOpenBaselines.get(trigger);
-        const eligible = baseline ? visible.filter(node => !baseline.has(node)) : visible;
-        if (eligible.length === 1 && (trigger.getAttribute('aria-expanded') === 'true' || lastOpenedSelectTrigger === trigger)) containers = eligible;
-      }
-      observedOpen = containers.length > 0;
-      const allNodes = Array.from(new Set(containers.flatMap(container => {
-        const primary = Array.from(container.querySelectorAll('[role="option"], [role="menuitem"], .select-option, .dropdown-item, [data-option], .select2-results__option, .choices__item--choice, .mq-cs-opt:not(.mq-cs-opt-clear)'));
-        return primary.length ? primary : Array.from(container.querySelectorAll(':scope > li, :scope > button, :scope > .option, :scope > [data-value], :scope > div'));
-      }))).filter(isElementVisible);
-      truncated = allNodes.length > 500;
-      const nodes = allNodes.slice(0, 500);
-      total = nodes.length;
-      options = nodes.slice(start, start + 100).map((node, i) => {
-        if (!selectOptionIds.has(node)) {
-          const key = 'select_option_' + (++selectOptionSerial);
-          selectOptionIds.set(node, key);
-          agentElements.set(key, node);
-          discoveredSelectOptions.add(node);
-        }
-        selectOptionOwners.set(node, trigger);
-        return describe(selectOptionText(node), start + i,
-          Boolean(node.disabled || node.getAttribute('aria-disabled') === 'true'),
-          node.getAttribute('aria-selected') === 'true' || node.getAttribute('aria-checked') === 'true',
-          selectOptionIds.get(node));
-      });
-    }
-    return { ok: true, native: trigger.tagName === 'SELECT', options, total, truncated,
-      visualContext: questionVisualContext(trigger),
-      isOpen: trigger.getAttribute('aria-expanded') === 'true' || observedOpen,
-      nextOffset: start + 100 < total ? start + 100 : null,
-      needsOpen: trigger.tagName !== 'SELECT' && total === 0 };
-  }
-
-  function actionSnapshot(el, kind) {
-    const tag = el.tagName.toLowerCase();
-    const type = String(el.type || '').toLowerCase();
-    const control = associatedChoice(el) || el;
-    const form = control.form;
-    const question = el.closest('fieldset, [role="radiogroup"], .q-card, [class*="question" i]');
-    const prompt = question?.querySelector('legend, .q-prompt, [class*="prompt" i], h3, h4, p');
-    return JSON.stringify({
-      url: location.href, documentUrl: el.ownerDocument?.URL || '', tag, type, kind, role: el.getAttribute('role'),
-      label: resolveElementLabel(el), href: el.getAttribute('href'),
-      optionMath: discoveredSelectOptions.has(el) ? selectOptionText(el) : '',
-      text: kind === 'hover' || ['button', 'a', 'label'].includes(tag) || isDragSource(el) || isDropTarget(el) || isCustomChoice(el) || discoveredSelectOptions.has(el) ||
-        ['option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'radio', 'checkbox', 'switch', 'button', 'link'].includes(el.getAttribute('role'))
-        ? (el.innerText || el.textContent || '').slice(0, 120) : '',
-      drag: isDragSource(el), drop: isDropTarget(el),
-      choiceIdentity: control.tagName === 'INPUT' && ['radio', 'checkbox'].includes(control.type)
-        ? [control.type, control.name, control.value, control.id] : null,
-      expanded: kind === 'selectOwner' ? el.getAttribute('aria-expanded') : null,
-      selectContext: ['openSelect', 'selectIndex', 'selectOwner'].includes(kind) ? selectContext(el) : '',
-      question: (prompt?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 180),
-      formAction: form ? form.action : '', formMethod: form ? form.method : '',
-      options: tag === 'select' ? Array.from(el.options, o => [o.value, o.text, o.disabled, Boolean(o.parentElement?.disabled)]) : []
-    });
-  }
-
-  function validActionTarget(el, kind) {
-    if (!el || !el.isConnected || !isElementVisible(el) || el.readOnly) return false;
-    const tag = el.tagName.toLowerCase();
-    const type = String(el.type || '').toLowerCase();
-    const role = el.getAttribute('role');
-    if (kind === 'hover') return (validActionTarget(el, 'pointer') ||
-      el.matches(hoverCandidateSelector)) &&
-      !(tag === 'input' && ['password', 'submit', 'image', 'reset'].includes(type)) &&
-      !(tag === 'button' && el.type === 'submit' && el.form);
-    if (kind === 'pointer') return (validActionTarget(el, 'click') || validActionTarget(el, 'check') ||
-      validActionTarget(el, 'openSelect')) &&
-      !(tag === 'button' && el.type === 'submit' && el.form) &&
-      !(tag === 'input' && ['submit', 'image', 'reset'].includes(type));
-    if (kind === 'click' && discoveredSelectOptions.has(el) &&
-      ((tag === 'button' && el.type === 'submit' && el.form) || (tag === 'a' && el.hasAttribute('href')))) return false;
-    if (kind === 'openSelect') return tag !== 'select' && isSelectTrigger(el) &&
-      !(tag === 'button' && el.type === 'submit' && el.form) &&
-      !(tag === 'input' && ['submit', 'image', 'reset'].includes(type));
-    if (kind === 'click') return tag === 'button' || (tag === 'a' && el.hasAttribute('href')) ||
-      (tag === 'input' && ['submit', 'button', 'image', 'reset'].includes(type)) ||
-      ['button', 'link', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'combobox'].includes(role) ||
-      isCustomChoice(el) || discoveredSelectOptions.has(el);
-    if (kind === 'check') return (tag === 'input' && ['checkbox', 'radio'].includes(type)) ||
-      Boolean(associatedChoice(el)) || ['checkbox', 'radio', 'switch', 'menuitemradio', 'menuitemcheckbox'].includes(role);
-    if (kind === 'match') return isDragSource(el);
-    if (kind === 'drop') return isDropTarget(el);
-    if (kind === 'select') return tag === 'select';
-    if (kind === 'selectIndex') return tag === 'select' && !el.multiple;
-    if (kind === 'secure') return (tag === 'input' && ['text', 'email', 'password', 'tel', 'number'].includes(type)) || tag === 'textarea';
-    if (kind === 'fill' && (protectedElements.has(el) ||
-      /password|one-time-code|cc-|\botp\b/i.test(String(el.autocomplete || '') + ' ' + String(el.name || '')))) return false;
-    if (kind === 'fill') return (tag === 'input' && ['text', 'email', 'tel', 'number', 'search', 'url', 'date', 'time'].includes(type)) ||
-      tag === 'textarea' || el.getAttribute('contenteditable') === 'true';
-    return false;
-  }
-
-  function prepareAgentAction({ id, kind, targetId, optionIndex }) {
-    if (!agentElements.has(String(id)) || (kind === 'match' && !agentElements.has(String(targetId)))) {
-      return { ok: false, error: 'أعد مسح عناصر التحكم قبل التنفيذ.' };
-    }
-    const el = findAgentElement(id);
-    if (!validActionTarget(el, kind)) return { ok: false, error: 'العنصر غير صالح. أعد مسح الصفحة.' };
-    const target = kind === 'match' ? findAgentElement(targetId) : null;
-    if (kind === 'match' && (target === el || !validActionTarget(target, 'drop'))) {
-      return { ok: false, error: 'وجهة المزاوجة غير صالحة. أعد المسح.' };
-    }
-    if (kind === 'selectIndex' && (!Number.isInteger(optionIndex) || optionIndex < 0 ||
-      !el.options[optionIndex] || el.options[optionIndex].disabled || el.options[optionIndex].parentElement?.disabled)) {
-      return { ok: false, error: 'خيار القائمة غير صالح أو معطل.' };
-    }
-    const optionOwner = selectOptionOwners.get(el);
-    if (kind === 'fill' && protectedElements.has(el)) return { ok: false, error: 'استخدم الإدخال الآمن.' };
-    if (preparedActions.size >= 100) return { ok: false, error: 'أعد مسح الصفحة.' };
-    const token = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
-    const snapshot = actionSnapshot(el, kind);
-    const control = associatedChoice(el) || el;
-    const rebind = kind === 'check' && control.tagName === 'INPUT' && control.type === 'radio' && control.name
-      ? { root: control.getRootNode(), doc: control.ownerDocument, form: control.form, name: control.name, value: control.value } : null;
-    preparedActions.set(token, { el, kind, snapshot, choice: associatedChoice(el), rebind, target, optionIndex,
-      optionOwner, ownerSnapshot: optionOwner ? actionSnapshot(optionOwner, 'selectOwner') : '',
-      targetSnapshot: target ? actionSnapshot(target, 'drop') : '', createdAt: Date.now() });
-    return { ok: true, token, label: resolveElementLabel(el) || (el.innerText || '').slice(0, 80) || `#${id}`,
-      origin: location.origin, kind, targetLabel: target ? resolveElementLabel(target) || `#${targetId}` : '',
-      optionLabel: kind === 'selectIndex' ? String(el.options[optionIndex].text).slice(0, 180) : '',
-      context: ['openSelect', 'selectIndex'].includes(kind) ? selectContext(el) : '',
-      destination: kind === 'click' ? String(el.href || el.form?.action || '').slice(0, 2048) : '',
-      inputType: String(el.type || 'text').toLowerCase() };
-  }
-
-  function executePreparedAction({ token, value, visualHighlight }) {
-    const prepared = preparedActions.get(token);
-    preparedActions.delete(token);
-    // Some frameworks replace radio nodes after every answer. Rebind only to
-    // a unique replacement with the identical approved snapshot in the same form.
-    if (prepared?.rebind && !prepared.el.isConnected && isAccessibleDocument(prepared.rebind.doc)) {
-      const { root, form, name, value: radioValue } = prepared.rebind;
-      if (!root.host || root.host.isConnected) {
-        const matches = Array.from(root.querySelectorAll('input[type="radio"]'))
-          .filter(input => input.name === name && input.value === radioValue && input.form === form);
-        if (matches.length === 1) {
-          const replacement = isElementVisible(matches[0]) ? matches[0] : choiceProxy(matches[0]);
-          if (replacement && validActionTarget(replacement, 'check') && actionSnapshot(replacement, 'check') === prepared.snapshot) {
-            prepared.el = replacement;
-            prepared.choice = associatedChoice(replacement);
-          }
-        }
-      }
-    }
-    if (!prepared || Date.now() - prepared.createdAt > 300000 ||
-      !validActionTarget(prepared.el, prepared.kind) ||
-      associatedChoice(prepared.el) !== prepared.choice ||
-      (prepared.optionOwner && (selectOptionOwners.get(prepared.el) !== prepared.optionOwner ||
-        !prepared.optionOwner.isConnected || !isElementVisible(prepared.optionOwner) ||
-        actionSnapshot(prepared.optionOwner, 'selectOwner') !== prepared.ownerSnapshot)) ||
-      actionSnapshot(prepared.el, prepared.kind) !== prepared.snapshot ||
-      (prepared.kind === 'match' && (!validActionTarget(prepared.target, 'drop') ||
-        actionSnapshot(prepared.target, 'drop') !== prepared.targetSnapshot))) {
-      return { ok: false, error: 'تغير العنصر أو الصفحة. أعد المسح والتأكيد.' };
-    }
-    const el = prepared.el;
-    // Use a short-lived isolated reference, never a page-controlled selector.
-    const id = '__prepared_' + token;
-    agentElements.set(id, el);
-    activeActionGuard = () => findAgentElement(id) === el && validActionTarget(el, prepared.kind) &&
-      actionSnapshot(el, prepared.kind) === prepared.snapshot;
+    if (!id) return null;
     try {
-      if (prepared.kind === 'secure') return handleFillSecureFields({
-        fields: [{ agent_id: id, value, label: resolveElementLabel(el) }], visualHighlight
-      });
-      if (prepared.kind === 'fill') return handleFillInput({ id, value, visualHighlight });
-      if (prepared.kind === 'check') {
-        const original = associatedChoice(el) || el;
-        const verification = { original, root: original.getRootNode?.() || document,
-          name: original.name || '', value: original.tagName === 'INPUT' ? original.value : null, form: original.form };
-        const result = handleToggleCheckbox({ id, checked: value === true, visualHighlight });
-        return verifyChoiceAfterRender(verification, value === true, result);
-      }
-      if (prepared.kind === 'select') return handleSelectOption({ id, valueOrText: value, visualHighlight });
-      if (prepared.kind === 'selectIndex') {
-        const result = handleSelectOption({ id, optionIndex: prepared.optionIndex, visualHighlight });
-        return verifyNativeSelect(el, prepared.optionIndex, result);
-      }
-      if (prepared.kind === 'hover') {
-        const result = virtualPointerHover(el, () => activeActionGuard());
-        return result ? { ok: true, hover: true } : { ok: false, error: 'تعذر الوصول إلى العنصر بالمؤشر.' };
-      }
-      if (['click', 'pointer'].includes(prepared.kind) && discoveredSelectOptions.has(el)) {
-        const owner = prepared.optionOwner;
-        if (lastOpenedSelectTrigger === owner) lastOpenedSelectTrigger = null;
-        const expected = selectOptionText(el);
-        const guard = () => el.isConnected && owner?.isConnected &&
-          actionSnapshot(owner, 'selectOwner') === prepared.ownerSnapshot && activeActionGuard();
-        const clicked = virtualPointerClick(el, guard);
-        if (!clicked) return { ok: false, error: 'تعذر الوصول إلى الخيار بالمؤشر. أعد المسح.' };
-        return verifyCustomSelect(el, owner, expected);
-      }
-      if (prepared.kind === 'pointer') {
-        const choice = associatedChoice(el) || el;
-        const verification = validActionTarget(el, 'check') ? {
-          original: choice, root: choice.getRootNode(), name: choice.name || '',
-          value: choice.tagName === 'INPUT' ? choice.value : null, form: choice.form
-        } : null;
-        const wasChecked = typeof choice.checked === 'boolean' ? choice.checked : choice.getAttribute('aria-checked') === 'true';
-        if (!virtualPointerClick(el, () => activeActionGuard())) {
-          return { ok: false, error: 'العنصر محجوب أو تغير. أعد المسح.' };
-        }
-        if (verification) {
-          const radio = choice.type === 'radio' || choice.getAttribute('role') === 'radio';
-          const desired = radio ? true : !wasChecked;
-          return verifyChoiceAfterRender(verification, desired, { ok: true, pointer: true });
-        }
-        return { ok: true, pointer: true };
-      }
-      if (prepared.kind === 'click') return handleClickElement({ id, visualHighlight });
-      if (prepared.kind === 'openSelect') {
-        el.scrollIntoView({ block: 'center' });
-        verifyActiveAction();
-        return openSelectTrigger(el, prepared.snapshot);
-      }
-      if (prepared.kind === 'match') return handleMatchElements(el, prepared.target, () =>
-        activeActionGuard() && validActionTarget(prepared.target, 'drop') &&
-        actionSnapshot(prepared.target, 'drop') === prepared.targetSnapshot);
-      return { ok: false };
-    } finally {
-      activeActionGuard = null;
-      agentElements.delete(id);
-    }
-  }
-
-  function virtualPointerHover(el, guard) {
-    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
-    if (!guard()) return false;
-    const doc = el.ownerDocument, view = doc.defaultView;
-    const rect = el.getBoundingClientRect();
-    const x = (Math.max(0, rect.left) + Math.min(view.innerWidth, rect.right)) / 2;
-    const y = (Math.max(0, rect.top) + Math.min(view.innerHeight, rect.bottom)) / 2;
-    if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= view.innerWidth || rect.top >= view.innerHeight) return false;
-    const root = el.getRootNode();
-    let hit = root.elementFromPoint?.(x, y) || doc.elementFromPoint(x, y);
-    while (hit?.shadowRoot) {
-      const inner = hit.shadowRoot.elementFromPoint?.(x, y);
-      if (!inner || inner === hit) break;
-      hit = inner;
-    }
-    if (!hit || !(hit === el || el.contains(hit))) return false;
-    const marker = doc.createElement('div');
-    marker.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;width:14px;height:14px;border:2px solid white;border-radius:50%;background:#356df3;box-shadow:0 0 0 2px #356df388;transform:translate(-50%,-50%);';
-    marker.style.left = x + 'px'; marker.style.top = y + 'px';
-    doc.documentElement.appendChild(marker);
-    setTimeout(() => marker.remove(), 650);
-    const chain = node => {
-      const result = [];
-      for (let current = node; current?.nodeType === 1; current = current.parentElement || current.getRootNode()?.host) result.push(current);
-      return result;
-    };
-    const old = virtualHoverTarget?.isConnected ? virtualHoverTarget : null;
-    const previous = chain(old), next = chain(hit);
-    const emit = (node, type, related, bubbles = true) => {
-      if (!node) return;
-      const eventView = node.ownerDocument.defaultView;
-      const pointer = type.startsWith('pointer');
-      const EventType = pointer ? eventView.PointerEvent : eventView.MouseEvent;
-      if (!EventType) return;
-      node.dispatchEvent(new EventType(type, { bubbles, cancelable: bubbles, composed: bubbles,
-        view: eventView, relatedTarget: related?.ownerDocument === node.ownerDocument ? related : null,
-        clientX: x, clientY: y, button: 0, buttons: 0,
-        ...(pointer ? { pointerId: 1, pointerType: 'mouse', isPrimary: true } : {}) }));
-    };
-    if (old !== hit) {
-      if (old) {
-        emit(old, 'pointerout', hit); emit(old, 'mouseout', hit);
-        for (const node of previous.filter(n => !next.includes(n))) {
-          emit(node, 'pointerleave', hit, false); emit(node, 'mouseleave', hit, false);
-        }
-      }
-      emit(hit, 'pointerover', old); emit(hit, 'mouseover', old);
-      for (const node of next.filter(n => !previous.includes(n)).reverse()) {
-        emit(node, 'pointerenter', old, false); emit(node, 'mouseenter', old, false);
-      }
-    }
-    virtualHoverTarget = hit;
-    emit(hit, 'pointermove', null); emit(hit, 'mousemove', null);
-    return { target: hit, view, x, y };
-  }
-
-  function virtualPointerClick(el, guard, pressOnly = false) {
-    const hover = virtualPointerHover(el, guard);
-    if (!hover) return false;
-    const { target, view, x, y } = hover;
-    const mouse = (type, buttons) => target.dispatchEvent(new view.MouseEvent(type, {
-      bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, buttons
-    }));
-    const pointer = (type, buttons) => typeof view.PointerEvent !== 'function' || target.dispatchEvent(new view.PointerEvent(type, {
-      bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y,
-      button: 0, buttons, pointerId: 1, pointerType: 'mouse', isPrimary: true
-    }));
-    if (!guard()) return false;
-    pointer('pointerdown', 1); mouse('mousedown', 1);
-    pointer('pointerup', 0); mouse('mouseup', 0);
-    if (!el.isConnected) return true;
-    if (pressOnly) return true;
-    if (!guard()) return false;
-    // A coordinate-bearing click preserves native activation for form controls.
-    target.dispatchEvent(new view.MouseEvent('click', { bubbles: true, cancelable: true, composed: true,
-      clientX: x, clientY: y, button: 0, buttons: 0, detail: 1 }));
-    return true;
-  }
-
-  async function openSelectTrigger(el, snapshot) {
-    const current = readSelectOptions('', 0, el);
-    if (current.isOpen || current.options?.length) return { ok: true };
-    const root = el.getRootNode();
-    const baseline = Array.from(root.querySelectorAll(selectPopupSelector)).filter(isElementVisible);
-    selectOpenBaselines.set(el, new Set(baseline));
-    lastOpenedSelectTrigger = el;
-    // Press through the virtual pointer before falling back to click activation.
-    const guard = () => validActionTarget(el, 'openSelect') && actionSnapshot(el, 'openSelect') === snapshot;
-    if (!virtualPointerClick(el, guard, true)) return { ok: false, error: 'القائمة محجوبة أمام المؤشر.' };
-    await new Promise(resolve => setTimeout(resolve, 120));
-    if (!el.isConnected || el.getAttribute('aria-expanded') === 'true') return { ok: true };
-    if (readSelectOptions('', 0, el).options?.length) return { ok: true };
-    const linked = (el.getAttribute('aria-controls') || el.getAttribute('aria-owns') || '').split(/\s+/).filter(Boolean);
-    if (linked.some(key => {
-      const node = el.getRootNode().getElementById?.(key) || el.ownerDocument.getElementById(key);
-      return node && isElementVisible(node);
-    })) return { ok: true };
-    if (!validActionTarget(el, 'openSelect') || actionSnapshot(el, 'openSelect') !== snapshot) {
-      return { ok: false, error: 'تغيرت القائمة. أعد المسح.' };
-    }
-    el.click();
-    // Some menus consume the first click to dismiss a different open menu.
-    if (baseline.length) {
-      await new Promise(resolve => setTimeout(resolve, 180));
-      const state = readSelectOptions('', 0, el);
-      if (state.needsOpen && !state.isOpen && baseline.some(node => !node.isConnected || !isElementVisible(node)) &&
-        validActionTarget(el, 'openSelect') && actionSnapshot(el, 'openSelect') === snapshot) el.click();
-    }
-    return { ok: true };
-  }
-
-  async function verifyNativeSelect(el, index, result) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    return result.ok && el.isConnected && el.selectedIndex === index
-      ? { ...result, ok: true, verified: true }
-      : { ok: false, error: 'لم يثبت اختيار القائمة. أعد مسحها.' };
-  }
-
-  async function verifyCustomSelect(option, owner, expected) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    const displayed = owner ? selectOptionText(owner) : '';
-    const verified = Boolean(expected && ((option.isConnected && option.getAttribute('aria-selected') === 'true') ||
-      (owner?.isConnected && (displayed.includes(expected) || (owner.tagName === 'INPUT' && owner.value === expected)))));
-    return { ok: verified, verified, verificationRequired: !verified,
-      error: verified ? undefined : 'لم يثبت الاختيار بعد النقر. أعد قراءة القائمة قبل المحاولة.' };
-  }
-
-  function handleMatchElements(source, target, guard) {
-    if (typeof DataTransfer !== 'function' || typeof DragEvent !== 'function') {
-      return { ok: false, error: 'المتصفح لا يدعم أحداث السحب المطلوبة.' };
-    }
-    source.scrollIntoView({ block: 'center' });
-    if (!guard()) return { ok: false, error: 'تغيرت عناصر المزاوجة.' };
-    const transfer = new DataTransfer();
-    transfer.setData('text/plain', resolveElementLabel(source));
-    const dispatch = (el, type) => el.dispatchEvent(new DragEvent(type, {
-      bubbles: true, cancelable: true, composed: true, dataTransfer: transfer
-    }));
-    if (!dispatch(source, 'dragstart')) return { ok: false, error: 'رفض الموقع بدء السحب.' };
-    try {
-      if (!guard()) return { ok: false, error: 'تغيرت عناصر المزاوجة أثناء السحب.' };
-      target.scrollIntoView({ block: 'center' });
-      dispatch(target, 'dragenter');
-      dispatch(target, 'dragover');
-      if (!guard()) return { ok: false, error: 'تغيرت وجهة المزاوجة أثناء السحب.' };
-      dispatch(target, 'drop');
-      return { ok: true, dispatched: true, verificationRequired: true };
-    } finally {
-      dispatch(source, 'dragend');
+      return document.querySelector(`[data-agent-id="${CSS.escape(String(id))}"]`);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1665,7 +833,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.focus();
-    verifyActiveAction();
 
     if (el.getAttribute('contenteditable') === 'true') {
       el.textContent = strVal;
@@ -1801,7 +968,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       }
 
       setNativeValueAndDispatch(el, item.value || '');
-      protectedElements.add(el);
+      // Mark protected so subsequent scan_interactive_elements NEVER reads back its value
+      el.setAttribute('data-nova-protected', 'true');
       const label = item.label || resolveElementLabel(el) || `#${item.agent_id}`;
       filledLabels.push(label);
 
@@ -1817,21 +985,19 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     };
   }
 
-  function handleSelectOption({ id, valueOrText, optionIndex, visualHighlight }) {
+  function handleSelectOption({ id, valueOrText, visualHighlight }) {
     const el = findAgentElement(id);
     if (!el || el.tagName !== 'SELECT') {
       return { ok: false, error: `العنصر #${id} ليس قائمة منسدلة <select>.` };
     }
 
     const target = String(valueOrText || '').trim().toLowerCase();
-    if (!target && !Number.isInteger(optionIndex)) return { ok: false, error: 'اختر قيمة غير فارغة.' };
     const options = Array.from(el.options);
-    const matches = options.filter(o => !o.disabled &&
-      (o.value.trim().toLowerCase() === target || (o.text || '').trim().toLowerCase() === target));
-    const indexed = Number.isInteger(optionIndex) ? options[optionIndex] : null;
-    const matched = Number.isInteger(optionIndex)
-      ? (indexed && !indexed.disabled && !indexed.parentElement?.disabled ? indexed : null)
-      : (matches.length === 1 ? matches[0] : null);
+    let matched =
+      options.find((o) => o.value.trim().toLowerCase() === target) ||
+      options.find((o) => (o.text || '').trim().toLowerCase() === target) ||
+      options.find((o) => (o.text || '').trim().toLowerCase().includes(target)) ||
+      options.find((o) => o.value.trim().toLowerCase().includes(target));
 
     if (!matched) {
       return {
@@ -1844,14 +1010,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.focus();
 
-    verifyActiveAction();
     const prevValue = el.value;
     const desc = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value');
-    if (Number.isInteger(optionIndex)) {
-      const indexSetter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'selectedIndex')?.set;
-      if (indexSetter) indexSetter.call(el, optionIndex);
-      else el.selectedIndex = optionIndex;
-    } else if (desc && typeof desc.set === 'function') {
+    if (desc && typeof desc.set === 'function') {
       desc.set.call(el, matched.value);
     } else {
       el.value = matched.value;
@@ -1880,20 +1041,23 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
     el.focus();
 
-    verifyActiveAction();
     const desired = Boolean(checked);
     const label = resolveElementLabel(el) || `#${id}`;
 
-    const choice = associatedChoice(el);
-    if (choice) {
-      if (choice.checked !== desired) {
-        if (el.tagName === 'LABEL') el.click();
-        else choice.click();
-      }
-    } else if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+    if (el.tagName === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
       if (el.checked !== desired) {
-        // Native click triggers the site's own input and change handlers.
+        // Prefer native click so React/Vue handlers trigger naturally, verify afterwards
         el.click();
+        if (el.checked !== desired) {
+          const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'checked');
+          if (desc && typeof desc.set === 'function') {
+            desc.set.call(el, desired);
+          } else {
+            el.checked = desired;
+          }
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
       }
     } else {
       const currentAria = el.getAttribute('aria-checked') === 'true';
@@ -1905,24 +1069,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     if (visualHighlight) {
       showVisualHighlight(el, `${desired ? 'تم التفعيل' : 'تم الإلغاء'} • ${label.slice(0, 22)}`, 'cobalt');
     }
-    const actual = choice ? choice.checked : el.tagName === 'INPUT' ? el.checked : el.getAttribute('aria-checked') === 'true';
-    return { ok: actual === desired, id, label, checked: actual,
-      error: actual === desired ? undefined : 'لم يقبل الموقع الاختيار. أعد المسح وتحقق من الخيار.' };
-  }
-
-  async function verifyChoiceAfterRender({ original, root, name, value, form }, desired, result) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-    let current = original;
-    if (!current.isConnected && current.tagName === 'INPUT' && name && isAccessibleDocument(current.ownerDocument)) {
-      const matches = Array.from(root.querySelectorAll('input[type="radio"], input[type="checkbox"]'))
-        .filter(input => input.name === name && input.value === value && input.form === form);
-      if (matches.length === 1) current = matches[0];
-    }
-    const actual = typeof current.checked === 'boolean' ? current.checked : current.getAttribute('aria-checked') === 'true';
-    if (!current.isConnected || !isAccessibleDocument(current.ownerDocument) || actual !== desired) {
-      return { ...result, ok: false, error: 'لم يثبت الاختيار بعد تحديث الصفحة. أعد المسح وحاول اختيار الخيار الظاهر مجدداً.' };
-    }
-    return { ...result, ok: true, checked: actual, verified: true };
+    return { ok: true, id, label, checked: desired };
   }
 
   function handleInspectForSafety({ id }) {
@@ -1978,9 +1125,16 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       showVisualHighlight(el, `تم النقر • ${label}`, 'cobalt');
     }
 
-    el.focus();
-    verifyActiveAction();
-    el.click();
+    try {
+      el.focus();
+      el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      el.click();
+    } catch (_) {
+      el.click();
+    }
 
     return { ok: true, id, clickedLabel: label };
   }
@@ -2025,26 +1179,25 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   let quickAskEnabled = true;
   let currentSelectedText = '';
   let quickAskHistory = [];
-  async function copyQuickAskText(text) {
-    try { await navigator.clipboard.writeText(String(text)); return true; } catch (_) {}
-    const field = document.createElement('textarea');
-    field.value = String(text);
-    field.style.cssText = 'position:fixed;opacity:0;pointer-events:none;';
-    document.documentElement.appendChild(field);
-    try { field.select(); return document.execCommand('copy'); }
-    catch (_) { return false; }
-    finally { field.remove(); }
-  }
   let quickAskBusy = false;
 
-  async function refreshQuickAskPreference() {
-    try {
-      const res = await chrome.runtime.sendMessage({ type: 'GET_CONTENT_PREF' });
-      quickAskEnabled = Boolean(res && res.quickAskEnabled);
-      if (!quickAskEnabled) hideFloatingBadge();
-    } catch (_) { quickAskEnabled = false; }
-  }
-  refreshQuickAskPreference();
+  // Load Quick Ask preference
+  try {
+    chrome.storage.local.get(['nova_settings'], (res) => {
+      if (res && res.nova_settings && typeof res.nova_settings.quickAskEnabled === 'boolean') {
+        quickAskEnabled = res.nova_settings.quickAskEnabled;
+      }
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.nova_settings && changes.nova_settings.newValue) {
+        const val = changes.nova_settings.newValue.quickAskEnabled;
+        if (typeof val === 'boolean') {
+          quickAskEnabled = val;
+          if (!quickAskEnabled) hideFloatingBadge();
+        }
+      }
+    });
+  } catch (_) {}
 
   const SHADOW_STYLES = `
     :host {
@@ -2146,19 +1299,22 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     .nova-fab {
       position: fixed;
       z-index: 2147483646;
-      width: 38px;
+      min-width: 38px;
       height: 38px;
-      border-radius: 50%;
+      border-radius: 999px;
       border: 1px solid rgba(37, 99, 235, 0.18);
       background: #FFFFFF;
       color: #2563EB;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
+      direction: rtl;
       cursor: pointer;
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(37, 99, 235, 0.14);
-      padding: 0;
+      padding: 0 10px;
       outline: none;
+      overflow: hidden;
+      white-space: nowrap;
       animation: novaFabIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
       transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
                   box-shadow 180ms ease,
@@ -2166,11 +1322,31 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
                   color 180ms ease;
     }
 
+    .nova-fab-label {
+      display: inline-block;
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 700;
+      margin-right: 0;
+      transition: max-width 210ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 170ms ease,
+                  margin-right 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
     .nova-fab:hover {
-      transform: translateY(-2px) scale(1.07);
+      transform: translateY(-2px);
       background: #2563EB;
       color: #FFFFFF;
       box-shadow: 0 12px 28px rgba(37, 99, 235, 0.32);
+    }
+
+    .nova-fab:hover .nova-fab-label {
+      max-width: 90px;
+      opacity: 1;
+      margin-right: 6px;
     }
 
     .nova-fab:active {
@@ -2278,23 +1454,46 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-close {
-      width: 30px;
+      min-width: 30px;
       height: 30px;
-      border-radius: 9px;
+      border-radius: 999px;
       border: 1px solid transparent;
       background: #F8FAFC;
       color: #64748B;
-      display: flex;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
+      padding: 0 7px;
+      overflow: hidden;
+      white-space: nowrap;
       cursor: pointer;
-      transition: background 150ms ease, color 150ms ease, transform 150ms ease;
+      transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+
+    .qa-close-label {
+      display: inline-block;
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 0;
+      transition: max-width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 160ms ease,
+                  margin-right 190ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .qa-close:hover {
-      background: #F1F5F9;
-      color: #0F172A;
-      transform: scale(1.05);
+      background: #FFF1F2;
+      border-color: #FECDD3;
+      color: #E11D48;
+      transform: translateY(-1px);
+    }
+
+    .qa-close:hover .qa-close-label {
+      max-width: 48px;
+      opacity: 1;
+      margin-right: 4px;
     }
 
     .qa-body {
@@ -2456,19 +1655,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       background: #EFF6FF;
       border-color: #BFDBFE;
       color: #1D4ED8;
-    }
-
-    .qa-user-copy:focus-visible {
-      outline: 2px solid #2563EB;
-      outline-offset: 2px;
-    }
-
-    @media (hover: none), (pointer: coarse) {
-      .qa-user-copy {
-        opacity: 1;
-        transform: none;
-        pointer-events: auto;
-      }
     }
 
     .qa-user-copy.copied {
@@ -2854,9 +2040,13 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'nova-fab';
-    btn.title = 'سؤال سريع مع Nova';
+    btn.setAttribute('aria-label', 'سؤال سريع مع Nova');
     btn.style.pointerEvents = 'auto';
     btn.appendChild(createSparkleIcon(18));
+    const fabLbl = document.createElement('span');
+    fabLbl.className = 'nova-fab-label';
+    fabLbl.textContent = 'سؤال سريع';
+    btn.appendChild(fabLbl);
 
     const badgeSize = 38;
     const left = Math.min(
@@ -2947,8 +2137,12 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'qa-close';
-    closeBtn.title = 'إغلاق (Esc)';
+    closeBtn.setAttribute('aria-label', 'إغلاق');
     closeBtn.appendChild(createCloseIcon(16));
+    const closeLbl = document.createElement('span');
+    closeLbl.className = 'qa-close-label';
+    closeLbl.textContent = 'إغلاق';
+    closeBtn.appendChild(closeLbl);
     closeBtn.addEventListener('click', closeQuickAskModal);
 
     header.appendChild(brand);
@@ -3058,7 +2252,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         uCopy.type = 'button';
         uCopy.className = 'qa-user-copy';
         uCopy.title = 'نسخ رسالتك';
-        uCopy.setAttribute('aria-label', 'نسخ رسالتك');
         uCopy.appendChild(createCopyIcon(11));
         const uLbl = document.createElement('span');
         uLbl.textContent = 'نسخ';
@@ -3066,7 +2259,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
         uCopy.addEventListener('click', async () => {
           try {
-            if (!await copyQuickAskText(userTextShown)) return;
+            await navigator.clipboard.writeText(userTextShown);
             uCopy.classList.add('copied');
             uCopy.textContent = '';
             uCopy.appendChild(createCheckIcon(11));
@@ -3161,7 +2354,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
           copyBtn.addEventListener('click', async () => {
             try {
-              if (!await copyQuickAskText(res.answer)) return;
+              await navigator.clipboard.writeText(res.answer);
               copyBtn.classList.add('copied');
               copyBtn.textContent = '';
               copyBtn.appendChild(createCheckIcon(13));
@@ -3261,8 +2454,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       return;
     }
 
-    // Selection stays local until the user explicitly asks through Quick Ask.
-    refreshQuickAskPreference();
+    // Always sync highlighted text to the Side Panel live
+    notifySidePanelSelection(text);
 
     if (!quickAskEnabled) return;
 
@@ -3373,7 +2566,6 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
         e.preventDefault();
         e.stopPropagation();
         dragging = true;
-        curRect = null;
         startX = e.clientX;
         startY = e.clientY;
         overlay.classList.add('dragging');
@@ -3429,8 +2621,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
   // 6. Content Script Message Listener
   // =========================================================================
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (sender?.id !== chrome.runtime.id || !message || !message.type) return false;
+  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    if (!message || !message.type) return false;
 
     try {
       switch (message.type) {
@@ -3458,44 +2650,40 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
           sendResponse(scanInteractiveElements(message.offset || 0));
           return false;
 
-        case 'SCAN_QUESTION_VISUALS':
-          sendResponse(scanQuestionVisuals(message.offset || 0));
+        case 'BATCH_ACTIONS':
+          sendResponse(handleBatchActions(message));
           return false;
 
-        case 'READ_SELECT_OPTIONS':
-          sendResponse(readSelectOptions(message.id, message.offset));
+        case 'FILL_INPUT':
+          sendResponse(handleFillInput(message));
           return false;
 
-        case 'POSITION_VISUAL_CONTEXT':
-          sendResponse(positionVisualContext(message.id, Number.isInteger(message.figureIndex) ? message.figureIndex : -1, !!message.scopedOnly));
+        case 'FILL_FORM_BATCH':
+          sendResponse(handleFillFormBatch(message));
           return false;
 
-        case 'READ_QUESTION_FIGURE':
-          sendResponse(readQuestionFigure(message.id, Number(message.figureIndex)));
+        case 'FILL_SECURE_FIELDS':
+          sendResponse(handleFillSecureFields(message));
           return false;
 
-        case 'RESTORE_VISUAL_SCROLL':
-          if (Number.isFinite(message.x) && Number.isFinite(message.y)) window.scrollTo({ left: message.x, top: message.y, behavior: 'instant' });
-          sendResponse({ ok: true });
+        case 'SELECT_OPTION':
+          sendResponse(handleSelectOption(message));
           return false;
 
-        case 'PREPARE_AGENT_ACTION':
-          sendResponse(prepareAgentAction(message));
+        case 'TOGGLE_CHECKBOX':
+          sendResponse(handleToggleCheckbox(message));
           return false;
 
-        case 'EXECUTE_PREPARED_ACTION': {
-          const result = executePreparedAction(message);
-          if (result && typeof result.then === 'function') {
-            result.then(sendResponse, error => sendResponse({ ok: false, error: error.message || 'تعذّر تنفيذ الاختيار.' }));
-            return true;
-          }
-          sendResponse(result);
+        case 'INSPECT_ELEMENT_FOR_SAFETY':
+          sendResponse(handleInspectForSafety(message));
           return false;
-        }
 
-        case 'DISCARD_PREPARED_ACTION':
-          preparedActions.delete(String(message.token || ''));
-          sendResponse({ ok: true });
+        case 'HIGHLIGHT_SAFETY_TARGET':
+          sendResponse(setSafetyTargetHighlight(message.id, message.active));
+          return false;
+
+        case 'CLICK_ELEMENT':
+          sendResponse(handleClickElement(message));
           return false;
 
         case 'SCROLL_PAGE':

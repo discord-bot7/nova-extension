@@ -250,8 +250,18 @@ const el = {
   qpTextInput: document.getElementById('qpTextInput'),
   qpModeSelect: document.getElementById('qpModeSelect'),
 
-  toastHost: document.getElementById('toastHost')
+  toastHost: document.getElementById('toastHost'),
+  novaHoverTooltip: document.getElementById('novaHoverTooltip'),
+  novaHoverTooltipText: document.getElementById('novaHoverTooltipText'),
+  novaHoverTooltipArrow: document.getElementById('novaHoverTooltipArrow')
 };
+
+function makeHoverLabel(text) {
+  const span = document.createElement('span');
+  span.className = 'btn-hover-label';
+  span.textContent = text;
+  return span;
+}
 
 // ============================================================================
 // Safe SVG Icon Builder (Zero innerHTML)
@@ -556,14 +566,6 @@ function connectBackgroundPort() {
         refreshActiveConversation();
         break;
 
-      case 'RUN_ERROR':
-        if (msg.convId === activeConvId) {
-          isConvRunning = false;
-          showToast(msg.error || 'تعذر إكمال الطلب.', 'error');
-          updateComposerAvailability();
-          refreshActiveConversation();
-        }
-        break;
       case 'AGENT_STATUS':
         if (msg.convId && msg.convId !== activeConvId) return;
         isConvRunning = Boolean(msg.running);
@@ -615,7 +617,7 @@ function connectBackgroundPort() {
 
   bgPort.onDisconnect.addListener(() => {
     bgPort = null;
-    setTimeout(() => { connectBackgroundPort(); refreshActiveConversation(); }, 800);
+    setTimeout(connectBackgroundPort, 800);
   });
 
   clearInterval(keepAliveInterval);
@@ -670,7 +672,7 @@ function setInteractionMode(mode, persist = true) {
 
   if (persist) {
     currentSettings.interactionMode = activeMode;
-    novaStorage.set({ nova_settings: currentSettings }).catch(() => {});
+    chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
   }
 }
 
@@ -682,7 +684,7 @@ function applyAccentTheme(themeName, persist = false) {
   });
   if (persist) {
     currentSettings.accentTheme = valid;
-    novaStorage.set({ nova_settings: currentSettings }).catch(() => {});
+    chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
   }
 }
 
@@ -724,7 +726,7 @@ async function syncActiveBrowserTab() {
 
     if (changed) {
       clearStagedSelection(false);
-
+      await loadCurrentTabSelection();
     }
   } catch (_) {}
 }
@@ -805,7 +807,7 @@ function closeDrawer() {
 }
 
 async function loadSavedAnswers() {
-  const data = await novaStorage.get(['nova_saved_items']);
+  const data = await chrome.storage.local.get(['nova_saved_items']);
   savedAnswers = Array.isArray(data.nova_saved_items) ? data.nova_saved_items : [];
   el.savedCountBadge.textContent = String(savedAnswers.length);
 }
@@ -818,7 +820,7 @@ async function toggleStarMessage(msg) {
   const idx = savedAnswers.findIndex((item) => item.msgId === msg.id);
   if (idx >= 0) {
     savedAnswers.splice(idx, 1);
-    await novaStorage.set({ nova_saved_items: savedAnswers });
+    await chrome.storage.local.set({ nova_saved_items: savedAnswers });
     el.savedCountBadge.textContent = String(savedAnswers.length);
     showToast('أُزيل الرد من محفوظاتك');
     return false;
@@ -832,7 +834,7 @@ async function toggleStarMessage(msg) {
     text: msg.text || '',
     createdAt: Date.now()
   });
-  await novaStorage.set({ nova_saved_items: savedAnswers });
+  await chrome.storage.local.set({ nova_saved_items: savedAnswers });
   el.savedCountBadge.textContent = String(savedAnswers.length);
   showToast('تم حفظ الرد في محفوظاتك ⭐', 'success');
   return true;
@@ -871,9 +873,10 @@ function renderDrawerList() {
 
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
-      copyBtn.className = 'conv-act-btn';
-      copyBtn.title = 'نسخ';
+      copyBtn.className = 'conv-act-btn hover-expand-btn';
+      copyBtn.dataset.tip = 'نسخ الرد المحفوظ';
       copyBtn.appendChild(Icons.copy(12));
+      copyBtn.appendChild(makeHoverLabel('نسخ'));
       copyBtn.addEventListener('click', async () => {
         await copyTextSafely(item.text);
         showToast('تم نسخ الرد المحفوظ', 'success');
@@ -881,12 +884,13 @@ function renderDrawerList() {
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.className = 'conv-act-btn del';
-      delBtn.title = 'حذف من المحفوظات';
+      delBtn.className = 'conv-act-btn del hover-expand-btn';
+      delBtn.dataset.tip = 'حذف من المحفوظات';
       delBtn.appendChild(Icons.trash(12));
+      delBtn.appendChild(makeHoverLabel('حذف'));
       delBtn.addEventListener('click', async () => {
         savedAnswers = savedAnswers.filter((s) => s.id !== item.id);
-        await novaStorage.set({ nova_saved_items: savedAnswers });
+        await chrome.storage.local.set({ nova_saved_items: savedAnswers });
         el.savedCountBadge.textContent = String(savedAnswers.length);
         renderDrawerList();
         renderChatStream(false);
@@ -954,21 +958,22 @@ function renderDrawerList() {
 
       const pinBtn = document.createElement('button');
       pinBtn.type = 'button';
-      pinBtn.className = `conv-act-btn${c.pinned ? ' pinned' : ''}`;
-      pinBtn.title = c.pinned ? 'إلغاء تثبيت المحادثة' : 'تثبيت في الأعلى';
+      pinBtn.className = `conv-act-btn hover-expand-btn${c.pinned ? ' pinned' : ''}`;
+      pinBtn.dataset.tip = c.pinned ? 'إلغاء تثبيت المحادثة' : 'تثبيت في الأعلى';
       pinBtn.appendChild(Icons.pin(12, c.pinned));
+      pinBtn.appendChild(makeHoverLabel(c.pinned ? 'فك' : 'تثبيت'));
       pinBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const res = await chrome.runtime.sendMessage({ type: 'TOGGLE_PIN_CONVERSATION', convId: c.id });
-        if (!res?.ok) { showToast(res?.error || 'تعذر التثبيت.', 'error'); return; }
         applyConversationPayload(res);
       });
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.className = 'conv-act-btn del';
-      delBtn.title = 'حذف المحادثة';
+      delBtn.className = 'conv-act-btn del hover-expand-btn';
+      delBtn.dataset.tip = 'حذف المحادثة';
       delBtn.appendChild(Icons.trash(12));
+      delBtn.appendChild(makeHoverLabel('حذف'));
       delBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const res = await chrome.runtime.sendMessage({ type: 'DELETE_CONVERSATION', convId: c.id });
@@ -1173,7 +1178,6 @@ async function regenerateFromAssistantMessage(assistantMsg) {
     }
   }
   if (!prevUserMsg) return;
-  if (prevUserMsg.mode === 'agent' && !window.confirm('قد تعيد هذه الخطوة تنفيذ إجراءات على التبويب الحالي. هل تتابع؟')) return;
 
   liveSteps = [{ text: 'جاري إعادة توليد الرد...', stepType: 'info' }];
   isConvRunning = true;
@@ -1271,7 +1275,6 @@ function buildMessageElement(msg, isLatestAssistant = false) {
       userCopyBtn.type = 'button';
       userCopyBtn.className = 'msg-user-copy-btn';
       userCopyBtn.title = 'نسخ رسالتك';
-      userCopyBtn.setAttribute('aria-label', 'نسخ رسالتك');
       userCopyBtn.appendChild(Icons.copy(12));
       const copyLbl = document.createElement('span');
       copyLbl.textContent = 'نسخ';
@@ -1303,9 +1306,11 @@ function buildMessageElement(msg, isLatestAssistant = false) {
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'msg-user-copy-btn';
-    editBtn.title = 'تعديل الرسالة وإعادة الإرسال';
-    editBtn.setAttribute('aria-label', 'تعديل الرسالة وإعادة الإرسال');
+    editBtn.dataset.tip = 'تعديل الرسالة وإعادة الإرسال';
     editBtn.appendChild(Icons.edit(11));
+    const editLbl = document.createElement('span');
+    editLbl.textContent = 'تعديل';
+    editBtn.appendChild(editLbl);
     editBtn.addEventListener('click', () => enterEditMessageMode(msg));
     hoverBar.appendChild(editBtn);
 
@@ -1354,15 +1359,17 @@ function buildMessageElement(msg, isLatestAssistant = false) {
   const starredNow = isMessageStarred(msg.id);
   const starBtn = document.createElement('button');
   starBtn.type = 'button';
-  starBtn.className = `msg-icon-action${starredNow ? ' starred' : ''}`;
-  starBtn.title = starredNow ? 'إزالة من المحفوظات' : 'حفظ في مفضّلتي ⭐';
+  starBtn.className = `msg-icon-action hover-expand-btn${starredNow ? ' starred' : ''}`;
+  starBtn.dataset.tip = starredNow ? 'إزالة من المحفوظات' : 'حفظ في محفوظاتي ⭐';
   starBtn.appendChild(Icons.star(13, starredNow));
+  starBtn.appendChild(makeHoverLabel(starredNow ? 'محفوظ' : 'حفظ'));
   starBtn.addEventListener('click', async () => {
     const nowStarred = await toggleStarMessage(msg);
     starBtn.classList.toggle('starred', nowStarred);
     starBtn.textContent = '';
     starBtn.appendChild(Icons.star(13, nowStarred));
-    starBtn.title = nowStarred ? 'إزالة من المحفوظات' : 'حفظ في مفضّلتي ⭐';
+    starBtn.appendChild(makeHoverLabel(nowStarred ? 'محفوظ' : 'حفظ'));
+    starBtn.dataset.tip = nowStarred ? 'إزالة من المحفوظات' : 'حفظ في محفوظاتي ⭐';
   });
   actionsCluster.appendChild(starBtn);
 
@@ -1370,9 +1377,10 @@ function buildMessageElement(msg, isLatestAssistant = false) {
   if (isLatestAssistant) {
     const regenBtn = document.createElement('button');
     regenBtn.type = 'button';
-    regenBtn.className = 'msg-icon-action';
-    regenBtn.title = 'إعادة توليد الرد';
+    regenBtn.className = 'msg-icon-action hover-expand-btn';
+    regenBtn.dataset.tip = 'إعادة توليد الرد';
     regenBtn.appendChild(Icons.refresh(13));
+    regenBtn.appendChild(makeHoverLabel('إعادة'));
     regenBtn.addEventListener('click', () => regenerateFromAssistantMessage(msg));
     actionsCluster.appendChild(regenBtn);
   }
@@ -1381,6 +1389,7 @@ function buildMessageElement(msg, isLatestAssistant = false) {
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'msg-copy-btn';
+  copyBtn.dataset.tip = 'نسخ رد Nova';
   copyBtn.appendChild(Icons.copy(12));
   const copyTxt = document.createElement('span');
   copyTxt.textContent = 'نسخ';
@@ -1510,21 +1519,18 @@ function buildSafetyGateCard(gate) {
 
   const title = document.createElement('h3');
   title.className = 'action-card-title';
-  title.textContent = 'هل توافق على الإجراء؟';
+  title.textContent = 'هل تريد تنفيذ هذا النقر الحساس؟';
 
   const desc = document.createElement('p');
   desc.className = 'action-card-desc';
-  desc.textContent = 'راجع الإجراء والوجهة والبيانات المعروضة قبل الموافقة.';
-  if (gate.requestCapturePermission) {
-    desc.textContent = 'يتطلب Chrome إذن الوصول إلى جميع المواقع لالتقاط التبويب عند غياب إذن activeTab. سيُطلب الإذن مؤقتاً ويُزال بعد انتهاء الطلب.';
-  }
+  desc.textContent = 'تم تمييز الزر داخل الصفحة بإطار برتقالي لتتمكن من مراجعته قبل التنفيذ.';
 
   const preview = document.createElement('div');
   preview.className = 'safety-target-preview';
 
   const tName = document.createElement('div');
   tName.className = 'safety-target-name';
-  tName.textContent = gate.elementInfo.displayName || 'إجراء';
+  tName.textContent = `العنصر: ${gate.elementInfo.displayName || '#' + gate.elementInfo.id}`;
 
   const tMeta = document.createElement('div');
   tMeta.className = 'safety-target-meta';
@@ -1533,16 +1539,6 @@ function buildSafetyGateCard(gate) {
 
   preview.appendChild(tName);
   preview.appendChild(tMeta);
-  if (Array.isArray(gate.elementInfo.details)) {
-    const list = document.createElement('ul');
-    for (const detail of gate.elementInfo.details) {
-      const item = document.createElement('li');
-      item.textContent = String(detail);
-      list.appendChild(item);
-    }
-    preview.appendChild(list);
-  }
-
 
   const btns = document.createElement('div');
   btns.className = 'action-card-btns';
@@ -1561,35 +1557,16 @@ function buildSafetyGateCard(gate) {
     approveBtn.disabled = true;
     cancelBtn.disabled = true;
     pendingGate = null;
-    const result = await chrome.runtime.sendMessage({
+    await chrome.runtime.sendMessage({
       type: 'RESOLVE_SAFETY_GATE',
-      convId: gate.convId,
+      convId: activeConvId,
       gateId: gate.gateId,
       approved
-    }).catch(() => null);
+    }).catch(() => {});
     renderChatStream(true);
-    return result;
   };
 
-  approveBtn.addEventListener('click', async () => {
-    if (gate.requestCapturePermission) {
-      try {
-        const granted = await chrome.permissions.request({ origins: ['<all_urls>'] });
-        if (!granted) { await resolveGate(false); return; }
-        await chrome.storage.local.set({ novaTemporaryCapturePermission: true });
-        const response = await resolveGate(true);
-        if (!response?.ok) {
-          await chrome.permissions.remove({ origins: ['<all_urls>'] });
-          await chrome.storage.local.remove('novaTemporaryCapturePermission');
-        }
-      } catch (_) {
-        try { await chrome.permissions.remove({ origins: ['<all_urls>'] }); } catch (__) {}
-        await resolveGate(false);
-      }
-      return;
-    }
-    await resolveGate(true);
-  });
+  approveBtn.addEventListener('click', () => resolveGate(true));
   cancelBtn.addEventListener('click', () => resolveGate(false));
 
   btns.appendChild(approveBtn);
@@ -1759,7 +1736,7 @@ let activeSecureModalRequest = null;
 function openSecureInputModal(request) {
   activeSecureModalRequest = request;
   el.secureModalTitle.textContent = request.title || 'بيانات مطلوبة';
-  el.secureModalDesc.textContent = `${request.description || ''} الموقع المصرح ${request.origin || ''}`;
+  el.secureModalDesc.textContent = request.description || '';
   el.secureModalFields.textContent = '';
 
   const fields = Array.isArray(request.fields) ? request.fields : [];
@@ -1826,47 +1803,70 @@ function openSecureInputModal(request) {
   if (firstInput) setTimeout(() => firstInput.focus(), 60);
 }
 
-function closeSecureInputModal(cancel = true) {
-  const request = activeSecureModalRequest;
-  el.secureModalFields.querySelectorAll('input').forEach(inp => { inp.value = ''; });
+function closeSecureInputModal(wipeOnly = true) {
+  el.secureModalFields.querySelectorAll('input').forEach((inp) => {
+    inp.value = '';
+  });
   el.secureModalFields.textContent = '';
   el.secureInputModal.classList.add('hidden');
-  activeSecureModalRequest = null;
-  if (cancel && request) {
-    pendingSecureInput = null;
-    chrome.runtime.sendMessage({ type: 'RESOLVE_SECURE_INPUT', convId: request.convId,
-      requestId: request.requestId, submitted: false }).catch(() => {});
-    renderChatStream(true);
-  }
+  if (wipeOnly) activeSecureModalRequest = null;
 }
 
 async function submitSecureInputModal(e) {
   if (e) e.preventDefault();
+  if (!activeSecureModalRequest) return;
+
   const request = activeSecureModalRequest;
-  if (!request) return;
+  const targetTab = request.tabId || currentTabId;
+  if (typeof targetTab !== 'number') return;
+
   const inputs = Array.from(el.secureModalFields.querySelectorAll('input'));
-  const missing = inputs.find(inp => inp.required && !inp.value.trim());
-  if (missing) { missing.focus(); showToast('يرجى تعبئة الحقول المطلوبة.', 'error'); return; }
-  const values = inputs.map(inp => inp.value);
-  el.confirmSecureTopBtn.disabled = true;
-  try {
-    const res = await chrome.runtime.sendMessage({ type: 'SUBMIT_SECURE_FIELDS',
-      convId: request.convId, requestId: request.requestId, values });
-    if (!res?.ok) {
-      showToast(res?.error || 'تعذرت التعبئة.', 'error');
-      closeSecureInputModal(true);
+  const fieldsPayload = [];
+
+  for (const inp of inputs) {
+    if (inp.required && !inp.value.trim()) {
+      inp.focus();
+      showToast('يرجى تعبئة الحقول المطلوبة.', 'error');
       return;
     }
+    fieldsPayload.push({
+      agent_id: inp.dataset.agentId,
+      label: inp.dataset.fieldLabel,
+      value: inp.value
+    });
+  }
+
+  try {
+    await chrome.runtime.sendMessage({ type: 'ENSURE_CONTENT_SCRIPT', tabId: targetTab });
+    const fillRes = await chrome.tabs.sendMessage(targetTab, {
+      type: 'FILL_SECURE_FIELDS',
+      fields: fieldsPayload,
+      visualHighlight: currentSettings.visualHighlight !== false
+    });
+
+    fieldsPayload.forEach((f) => { f.value = ''; });
+    closeSecureInputModal(true);
+
+    if (!fillRes || !fillRes.ok) {
+      showToast((fillRes && fillRes.error) || 'تعذّر تعبئة الحقول في الصفحة.', 'error');
+      return;
+    }
+
     pendingSecureInput = null;
-    closeSecureInputModal(false);
-    showToast('تمت تعبئة الحقول محلياً.', 'success');
+    showToast('تمت تعبئة بياناتك محلياً بأمان بدون إرسالها للسيرفر', 'success');
+
+    await chrome.runtime.sendMessage({
+      type: 'RESOLVE_SECURE_INPUT',
+      convId: activeConvId,
+      requestId: request.requestId,
+      submitted: true,
+      filledFields: fillRes.filledLabels || []
+    });
+
     renderChatStream(true);
   } catch (_) {
-    showToast('تعذر الاتصال بالصفحة. أعد الطلب.', 'error');
-    closeSecureInputModal(true);
-  } finally {
-    values.fill('');
-    el.confirmSecureTopBtn.disabled = false;
+    fieldsPayload.forEach((f) => { f.value = ''; });
+    showToast('انقطع الاتصال بالصفحة. تأكد أنها مفتوحة وأعد المحاولة.', 'error');
   }
 }
 
@@ -1933,7 +1933,6 @@ async function stageImageDataUrl(rawDataUrl, sourceLabel = 'الصورة') {
     compressImageDataUrl(rawDataUrl, 340, 0.65)
   ]);
 
-  if (pendingScreenshots.length >= MAX_SCREENSHOTS) return;
   pendingScreenshots.push({
     id: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     originalDataUrl: rawDataUrl,
@@ -1949,8 +1948,7 @@ async function stageImageDataUrl(rawDataUrl, sourceLabel = 'الصورة') {
 }
 
 function stageImageFile(file) {
-  if (!file || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) return;
-  if (file.size > 15 * 1024 * 1024) { showToast('الصورة أكبر من 15 ميغابايت.', 'error'); return; }
+  if (!file || !file.type || !file.type.startsWith('image/')) return;
   const reader = new FileReader();
   reader.onload = () => {
     if (typeof reader.result === 'string') {
@@ -2009,7 +2007,7 @@ function renderScreenshotGallery() {
     const dlBtn = document.createElement('button');
     dlBtn.type = 'button';
     dlBtn.className = 'shot-mini-btn';
-    dlBtn.title = `حفظ الصورة #${index + 1} على الجهاز`;
+    dlBtn.dataset.tip = `تنزيل الصورة #${index + 1}`;
     dlBtn.appendChild(Icons.download(11));
     dlBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2019,7 +2017,7 @@ function renderScreenshotGallery() {
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'shot-mini-btn del';
-    delBtn.title = `حذف الصورة #${index + 1}`;
+    delBtn.dataset.tip = 'حذف الصورة';
     delBtn.appendChild(Icons.close(11));
     delBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2125,10 +2123,6 @@ async function toggleVoiceDictation() {
     return;
   }
 
-  if (!sessionStorage.getItem('nova_speech_ack')) {
-    if (!window.confirm('قد يرسل المتصفح الصوت إلى خدمة التعرف على الكلام. هل توافق؟')) return;
-    sessionStorage.setItem('nova_speech_ack', '1');
-  }
   // Ensure microphone permission is granted to extension origin
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -2275,9 +2269,7 @@ async function sendMessage(overrideText = null) {
   renderLiveStepsBar();
   updateComposerAvailability();
 
-  let res;
-  try {
-    res = await chrome.runtime.sendMessage({
+  const res = await chrome.runtime.sendMessage({
     type: 'SEND_CHAT_MESSAGE',
     convId: activeConvId,
     tabId: currentTabId,
@@ -2289,15 +2281,11 @@ async function sendMessage(overrideText = null) {
     editFromMessageId
   });
 
-  } catch (_) {
-    res = { ok: false, error: 'تعذر الاتصال بالخلفية.' };
-  }
-  if (!res || !res.ok) {
-    if (overrideText === null) { el.chatInput.value = text; autoResizeTextarea(); }
+  if (res && !res.ok && res.error) {
     isConvRunning = false;
     renderLiveStepsBar();
     updateComposerAvailability();
-    showToast(res?.error || 'تعذر الإرسال.', 'error');
+    showToast(res.error, 'error');
   }
 }
 
@@ -2309,7 +2297,7 @@ function renderQuickPrompts() {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'qp-chip';
-    chip.title = item.prompt;
+    chip.dataset.tip = item.prompt.length > 72 ? `${item.prompt.slice(0, 72)}…` : item.prompt;
 
     const labelSpan = document.createElement('span');
     labelSpan.textContent = item.label;
@@ -2323,12 +2311,12 @@ function renderQuickPrompts() {
     if (!item.builtin) {
       const delBtn = document.createElement('span');
       delBtn.className = 'qp-delete';
-      delBtn.title = 'حذف الأمر';
+      delBtn.dataset.tip = 'حذف الأمر';
       delBtn.textContent = '×';
       delBtn.addEventListener('click', async (e) => {
         e.stopPropagation();
         customQuickPrompts = customQuickPrompts.filter((p) => p.id !== item.id);
-        await novaStorage.set({ nova_quick_prompts: customQuickPrompts });
+        await chrome.storage.local.set({ nova_quick_prompts: customQuickPrompts });
         renderQuickPrompts();
         showToast('تم حذف الأمر السريع');
       });
@@ -2361,9 +2349,10 @@ function addCustomFieldRow(key = '', value = '') {
 
   const delBtn = document.createElement('button');
   delBtn.type = 'button';
-  delBtn.className = 'mini-icon-btn danger-hover';
-  delBtn.title = 'حذف الحقل';
+  delBtn.className = 'mini-icon-btn danger-hover hover-expand-btn';
+  delBtn.dataset.tip = 'حذف الحقل';
   delBtn.appendChild(Icons.trash(14));
+  delBtn.appendChild(makeHoverLabel('حذف'));
   delBtn.addEventListener('click', () => row.remove());
 
   row.appendChild(keyInput);
@@ -2373,7 +2362,7 @@ function addCustomFieldRow(key = '', value = '') {
 }
 
 async function loadProfile() {
-  const data = await novaStorage.get(['nova_profile']);
+  const data = await chrome.storage.local.get(['nova_profile']);
   const p = data.nova_profile || {};
   el.profileFullName.value = p.fullName || '';
   el.profileEmail.value = p.email || '';
@@ -2405,7 +2394,7 @@ async function saveProfile(e) {
     customFields
   };
 
-  await novaStorage.set({ nova_profile: profile });
+  await chrome.storage.local.set({ nova_profile: profile });
   showToast('تم حفظ ملفك الشخصي محلياً بنجاح', 'success');
 }
 
@@ -2463,7 +2452,7 @@ function populateModelsDropdown(models, preferredModel = '') {
     el.modelSelect.value = fetchedModelsCache[0].id;
   }
 
-  el.modelsCountPill.textContent = `${fetchedModelsCache.length} متاح في القائمة`;
+  el.modelsCountPill.textContent = `${fetchedModelsCache.length} شغّال في باقتك`;
   el.apiKeyHint.classList.add('hidden');
   el.modelFieldGroup.classList.remove('hidden');
   el.customModelGroup.classList.toggle('hidden', el.modelSelect.value !== 'custom');
@@ -2494,7 +2483,7 @@ async function selectModelDirectlyFromHeader(modelId, displayLabel) {
   };
   el.modelSelect.value = modelId;
   el.customModelGroup.classList.toggle('hidden', modelId !== 'custom');
-  await novaStorage.set({ nova_settings: currentSettings });
+  await chrome.storage.local.set({ nova_settings: currentSettings });
   updateModelBadge();
   renderHeaderModelPopover();
   closeHeaderModelPopover();
@@ -2504,7 +2493,7 @@ async function selectModelDirectlyFromHeader(modelId, displayLabel) {
 function renderHeaderModelPopover() {
   el.headerModelList.textContent = '';
   const list = fetchedModelsCache.slice(0, 10);
-  el.popoverModelCount.textContent = `${list.length} موديل`;
+  el.popoverModelCount.textContent = `${list.length} شغّال`;
 
   if (list.length === 0) {
     const empty = document.createElement('div');
@@ -2582,9 +2571,7 @@ function renderHeaderModelPopover() {
   }
 }
 
-let modelFetchSequence = 0;
 async function fetchModelsForKey(apiKey, { silent = false } = {}) {
-  const sequence = ++modelFetchSequence;
   const key = String(apiKey || '').trim();
   if (!key) {
     hideModelsSection();
@@ -2594,21 +2581,18 @@ async function fetchModelsForKey(apiKey, { silent = false } = {}) {
   el.refreshModelsBtn.classList.add('spinning');
   if (!silent) {
     el.testStatusMsg.className = 'test-status-msg loading';
-    el.testStatusMsg.textContent = 'جاري فحص الموديلات المعروضة للمفتاح...';
+    el.testStatusMsg.textContent = 'جاري فحص الموديلات الشغّالة فعلياً في باقتك...';
   }
 
   try {
     const res = await chrome.runtime.sendMessage({ type: 'FETCH_MODELS', apiKey: key });
-    if (sequence !== modelFetchSequence || el.apiKeyInput.value.trim() !== key) {
-      return { ok: false, error: 'تغير المفتاح أثناء الطلب.' };
-    }
     if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
       lastFetchedKey = key;
       const desired = el.modelSelect.value || currentSettings.modelPreset || 'gemini-2.5-flash';
       populateModelsDropdown(res.models, desired);
       if (!silent) {
         el.testStatusMsg.className = 'test-status-msg ok';
-        el.testStatusMsg.textContent = `✓ تم جلب ${res.models.length} موديل`;
+        el.testStatusMsg.textContent = `✓ تم تفعيل ${res.models.length} موديل شغّال في باقتك`;
       }
       return { ok: true, models: res.models };
     }
@@ -2621,7 +2605,6 @@ async function fetchModelsForKey(apiKey, { silent = false } = {}) {
     }
     return { ok: false, error: errMsg };
   } catch (_) {
-    if (sequence !== modelFetchSequence) return { ok: false, error: 'تغير الطلب.' };
     hideModelsSection();
     if (!silent) {
       el.testStatusMsg.className = 'test-status-msg err';
@@ -2659,7 +2642,7 @@ function updateApiBannerVisibility() {
 }
 
 async function loadSettingsAndPrompts() {
-  const data = await novaStorage.get(['nova_settings', 'nova_quick_prompts']);
+  const data = await chrome.storage.local.get(['nova_settings', 'nova_quick_prompts']);
   currentSettings = { ...DEFAULT_SETTINGS, ...(data.nova_settings || {}) };
   customQuickPrompts = Array.isArray(data.nova_quick_prompts) ? data.nova_quick_prompts : [];
 
@@ -2674,6 +2657,7 @@ async function loadSettingsAndPrompts() {
   if (currentSettings.apiKey && currentSettings.apiKey.trim()) {
     lastFetchedKey = currentSettings.apiKey.trim();
     if (
+      currentSettings.modelsVerifiedForPlan &&
       Array.isArray(currentSettings.availableModels) &&
       currentSettings.availableModels.length > 0 &&
       currentSettings.availableModels.length <= 10
@@ -2683,13 +2667,13 @@ async function loadSettingsAndPrompts() {
       fetchModelsForKey(currentSettings.apiKey.trim(), { silent: true }).then((res) => {
         if (res && res.ok) {
           currentSettings.availableModels = res.models.slice(0, 10);
-          currentSettings.modelsVerifiedForPlan = false;
+          currentSettings.modelsVerifiedForPlan = true;
           const stillValid = currentSettings.modelPreset === 'custom' ||
             currentSettings.availableModels.some((m) => m.id === currentSettings.modelPreset);
           if (!stillValid) {
             currentSettings.modelPreset = el.modelSelect.value || currentSettings.availableModels[0].id;
           }
-          novaStorage.set({ nova_settings: currentSettings }).catch(() => {});
+          chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
           updateModelBadge();
           renderHeaderModelPopover();
         }
@@ -2720,7 +2704,7 @@ async function saveSettings(e) {
     modelPreset: key && el.modelSelect.value ? el.modelSelect.value : 'gemini-2.5-flash',
     customModel: el.customModelInput.value.trim(),
     availableModels: key ? fetchedModelsCache : [],
-    modelsVerifiedForPlan: false,
+    modelsVerifiedForPlan: Boolean(key && fetchedModelsCache.length > 0),
     visualHighlight: el.visualHighlightToggle.checked,
     quickAskEnabled: el.quickAskToggle.checked,
     customSensitiveKeywords: el.sensitiveKeywordsInput.value.trim(),
@@ -2728,7 +2712,7 @@ async function saveSettings(e) {
     accentTheme: document.documentElement.dataset.accent || 'cobalt'
   };
 
-  await novaStorage.set({ nova_settings: currentSettings });
+  await chrome.storage.local.set({ nova_settings: currentSettings });
   updateModelBadge();
   updateApiBannerVisibility();
   showToast('تم حفظ الإعدادات بنجاح', 'success');
@@ -2759,7 +2743,7 @@ async function testApiConnection() {
     const res = await chrome.runtime.sendMessage({ type: 'TEST_API_KEY', apiKey, model });
     if (res && res.ok) {
       el.testStatusMsg.className = 'test-status-msg ok';
-      el.testStatusMsg.textContent = `✓ متصل (${modelsRes.models.length} موديل متاح في القائمة)`;
+      el.testStatusMsg.textContent = `✓ متصل (${modelsRes.models.length} موديل شغّال في باقتك)`;
       showToast(`تم الاتصال بنجاح وجلب ${modelsRes.models.length} موديل`, 'success');
     } else {
       el.testStatusMsg.className = 'test-status-msg err';
@@ -2783,19 +2767,6 @@ function autoResizeTextarea() {
 }
 
 function bindEvents() {
-  document.getElementById('grantSiteBtn').addEventListener('click', async () => {
-    try {
-      const url = new URL(currentTabUrl);
-      if (!['http:', 'https:'].includes(url.protocol)) throw new Error('صفحة غير مدعومة.');
-      const pattern = url.protocol + '//' + url.hostname + '/*';
-      const granted = await chrome.permissions.request({ origins: [pattern] });
-      if (!granted) { showToast('لم يُمنح إذن الموقع.', 'error'); return; }
-      const res = await chrome.runtime.sendMessage({ type: 'REGISTER_SITE', tabId: currentTabId });
-      if (!res?.ok) throw new Error(res?.error || 'تعذر تفعيل الموقع.');
-      showToast('تم تفعيل الوصول لهذا الموقع.', 'success');
-    } catch (err) { showToast(err.message || 'تعذر منح الإذن.', 'error'); }
-  });
-
   // Header Model Switcher
   el.headerModelPill.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2857,20 +2828,6 @@ function bindEvents() {
 
   el.dismissUpdateBtn.addEventListener('click', () => {
     el.githubUpdateBanner.classList.add('hidden');
-  });
-  document.getElementById('refreshNovaBtn').addEventListener('click', refreshNovaFromGitHub);
-  el.updateDownloadLink.addEventListener('click', refreshNovaFromGitHub);
-  const setupModal = document.getElementById('updaterSetupModal');
-  const browserSelect = document.getElementById('updaterBrowser');
-  browserSelect.addEventListener('change', updateSetupCommand);
-  document.getElementById('closeUpdaterSetupBtn').addEventListener('click', () => {
-    setupModal.classList.add('hidden');
-    document.getElementById('refreshNovaBtn').focus();
-  });
-  document.getElementById('copyUpdaterCommandBtn').addEventListener('click', async () => {
-    const command = document.getElementById('updaterSetupCommand');
-    if (await copyTextSafely(command.value)) showToast('تم نسخ أمر التثبيت', 'success');
-    else { command.focus(); command.select(); }
   });
 
   el.goToSettingsBtn.addEventListener('click', () => {
@@ -2994,7 +2951,7 @@ function bindEvents() {
       mode,
       builtin: false
     });
-    await novaStorage.set({ nova_quick_prompts: customQuickPrompts });
+    await chrome.storage.local.set({ nova_quick_prompts: customQuickPrompts });
     renderQuickPrompts();
     el.quickPromptModal.classList.add('hidden');
     showToast('تمت إضافة الأمر السريع', 'success');
@@ -3012,11 +2969,19 @@ function bindEvents() {
   });
 
   el.apiKeyInput.addEventListener('input', () => {
-    ++modelFetchSequence;
     clearTimeout(keyFetchDebounceTimer);
-    lastFetchedKey = '';
-    hideModelsSection();
+    const val = el.apiKeyInput.value.trim();
     el.testStatusMsg.textContent = '';
+    if (!val) {
+      lastFetchedKey = '';
+      hideModelsSection();
+      return;
+    }
+    if (val.length >= 20 && val !== lastFetchedKey) {
+      keyFetchDebounceTimer = setTimeout(() => {
+        fetchModelsForKey(val, { silent: false });
+      }, 650);
+    }
   });
 
   el.refreshModelsBtn.addEventListener('click', () => {
@@ -3049,7 +3014,6 @@ function bindEvents() {
   // Global Escape key closes any open overlay cleanly
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      document.getElementById('updaterSetupModal').classList.add('hidden');
       closeHeaderModelPopover();
       if (isAreaCropping && typeof currentTabId === 'number') {
         chrome.tabs.sendMessage(currentTabId, { type: 'CANCEL_AREA_CROP' }).catch(() => {});
@@ -3104,148 +3068,207 @@ async function checkForGitHubUpdate() {
     const remoteManifest = await res.json();
     if (remoteManifest && remoteManifest.version && isNewerSemver(remoteManifest.version, localVer)) {
       el.updateBannerTitle.textContent = `تحديث جديد متاح لـ Nova (v${remoteManifest.version})`;
+      el.updateDownloadLink.href = `https://github.com/${GITHUB_REPO_SLUG}/archive/refs/heads/main.zip`;
       el.githubUpdateBanner.classList.remove('hidden');
     }
   } catch (_) {}
 }
 
-const NOVA_UPDATER_HOST = 'com.nova_extension.updater';
-let novaUpdateInProgress = false;
+// ============================================================================
+// Universal Smart Viewport-Clamped Hover Tooltip Engine
+// ============================================================================
 
-// Unpacked extensions can read their own files. Reload only after a change
-// remains stable across two checks and any active conversation has finished.
-const DEV_RELOAD_FILES = [
-  'manifest.json', 'background.js', 'content.js', 'storage.js',
-  'sidepanel.html', 'sidepanel.css', 'sidepanel.js',
-  'icons/icon16.png', 'icons/icon48.png', 'icons/icon128.png'
-];
+const HOVER_TIP_SELECTOR = '[data-tip], [title], button, a, .token-pill, .active-tab-pill, .ios-switch';
+let activeTipTarget = null;
 
-async function startLocalDevelopmentReload() {
-  try {
-    if ((await chrome.management.getSelf()).installType !== 'development' || !chrome.storage.session) return;
-    const key = 'nova_dev_file_fingerprint';
-    let candidate = '';
-    let checking = false;
-    const check = async () => {
-      if (checking || novaUpdateInProgress) return;
-      checking = true;
-      try {
-        const stamp = Date.now();
-        const hashes = await Promise.all(DEV_RELOAD_FILES.map(async (name) => {
-          const response = await fetch(chrome.runtime.getURL(name) + '?dev=' + stamp, { cache: 'no-store' });
-          if (!response.ok) throw new Error('Local file unavailable');
-          const hash = await crypto.subtle.digest('SHA-256', await response.arrayBuffer());
-          return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        }));
-        const fingerprint = hashes.join(':');
-        const saved = (await chrome.storage.session.get(key))[key];
-        if (!saved) {
-          await chrome.storage.session.set({ [key]: fingerprint });
-          return;
-        }
-        if (saved === fingerprint) { candidate = ''; return; }
-        if (candidate !== fingerprint) { candidate = fingerprint; return; }
-        if (isConvRunning || pendingGate || pendingSecureInput) return;
-        const status = await chrome.runtime.sendMessage({ type: 'GET_DEV_RELOAD_STATUS' });
-        if (!status?.ok || status.busy) return;
-        await chrome.storage.session.set({ [key]: fingerprint });
-        const previous = saved.split(':');
-        const changed = DEV_RELOAD_FILES.filter((_, index) => previous[index] !== hashes[index]);
-        if (changed.every((name) => ['sidepanel.html', 'sidepanel.css', 'sidepanel.js'].includes(name))) {
-          location.reload();
-        } else {
-          chrome.runtime.reload();
-        }
-      } catch (_) {
-        // A file may be temporarily unavailable while an editor saves it.
-      } finally {
-        checking = false;
-      }
-    };
-    await check();
-    setInterval(check, 5000);
-  } catch (_) {}
-}
-
-function updateSetupCommand() {
-  const browser = document.getElementById('updaterBrowser').value;
-  document.getElementById('updaterSetupCommand').value =
-    `python3 nova_updater.py install --browser ${browser} --extension-id ${chrome.runtime.id}`;
-}
-
-function showUpdaterSetup(permissionHelp = false) {
-  updateSetupCommand();
-  document.getElementById('updaterSetupDesc').textContent = permissionHelp
-    ? 'رفض النظام وصول Chrome إلى مجلد الإضافة. على macOS افتح إعدادات النظام، ثم الخصوصية والأمان، ثم الملفات والمجلدات، واسمح للمتصفح بالوصول إلى التنزيلات إذا كانت الإضافة هناك.'
-    : 'يتطلب تحديث الإضافة المحمّلة يدويًا تثبيت مساعد محلي مرة واحدة على macOS أو Linux. افتح الطرفية داخل مجلد Nova المثبت وشغّل الأمر التالي.';
-  document.getElementById('updaterInstallControls').classList.toggle('hidden', permissionHelp);
-  document.getElementById('updaterSetupHint').textContent = permissionHelp
-    ? 'بعد تعديل الإذن قد يلزم إعادة تشغيل المتصفح. يمكنك أيضًا تثبيت الإضافة من مجلد آخر وإعادة تسجيل المساعد.'
-    : 'بعد التثبيت اضغط زر التحديث في رأس اللوحة. يجب أن يكون هذا هو مجلد الإضافة المحمّل في المتصفح.';
-  document.getElementById('updaterSetupModal').classList.remove('hidden');
-  document.getElementById('closeUpdaterSetupBtn').focus();
-}
-
-async function refreshNovaFromGitHub() {
-  if (novaUpdateInProgress) return;
-  const button = document.getElementById('refreshNovaBtn');
-  novaUpdateInProgress = true;
-  button.disabled = true;
-  button.classList.add('spinning');
-  el.updateDownloadLink.disabled = true;
-  const send = (message) => chrome.runtime.sendNativeMessage(NOVA_UPDATER_HOST, message);
-  try {
-    let result;
-    try {
-      result = await send({ op: 'check' });
-    } catch (_) {
-      showUpdaterSetup();
-      return;
-    }
-    if (!result?.ok) {
-      if (/Operation not permitted|Permission denied|Errno 1|Errno 13/i.test(result?.error || '')) {
-        showUpdaterSetup(true);
-        return;
-      }
-      throw new Error(result?.error || 'تعذر فحص التحديث.');
-    }
-    if (!result.available) {
-      showToast('لديك أحدث نسخة من GitHub', 'success');
-      el.githubUpdateBanner.classList.add('hidden');
-      return;
-    }
-    if (isConvRunning && !window.confirm('سيعيد التحديث تشغيل الإضافة وقد يوقف الطلب الجاري. هل تتابع؟')) return;
-    const permissions = Array.isArray(result.permissionChanges) && result.permissionChanges.length > 0;
-    if (permissions && !window.confirm('يتضمن التحديث تغييرات في صلاحيات الإضافة. راجع إصدار GitHub قبل الموافقة. هل تتابع؟')) return;
-    const updated = await send({ op: 'update', sha: result.sha, allowPermissionChanges: permissions });
-    if (!updated?.ok) {
-      if (/Operation not permitted|Permission denied|Errno 1|Errno 13/i.test(updated?.error || '')) {
-        showUpdaterSetup(true);
-        return;
-      }
-      throw new Error(updated?.error || 'تعذر تثبيت التحديث.');
-    }
-    if (updated.updated) {
-      showToast('تم التحديث. ستُعاد تهيئة Nova الآن.', 'success');
-      setTimeout(() => chrome.runtime.reload(), 600);
-    } else {
-      showToast('لديك أحدث نسخة من GitHub', 'success');
-    }
-  } catch (error) {
-    showToast(error.message || 'تعذر تحديث Nova.', 'error');
-  } finally {
-    novaUpdateInProgress = false;
-    button.disabled = false;
-    button.classList.remove('spinning');
-    el.updateDownloadLink.disabled = false;
+function hideHoverTooltip() {
+  activeTipTarget = null;
+  if (el.novaHoverTooltip) {
+    el.novaHoverTooltip.classList.remove('visible', 'is-danger');
+    el.novaHoverTooltip.setAttribute('aria-hidden', 'true');
   }
+}
+
+function showHoverTooltipFor(target) {
+  if (!target || !el.novaHoverTooltip || !el.novaHoverTooltipText) return;
+
+  // Migrate any native title attribute on the fly to prevent duplicate browser tooltips
+  if (target.hasAttribute('title')) {
+    const rawTitle = (target.getAttribute('title') || '').trim();
+    if (rawTitle) {
+      target.dataset.tip = rawTitle;
+      if (!target.hasAttribute('aria-label') && rawTitle.length <= 64) {
+        target.setAttribute('aria-label', rawTitle);
+      }
+    }
+    target.removeAttribute('title');
+  }
+
+  const tipText = (target.dataset.tip || '').trim();
+  if (!tipText) {
+    hideHoverTooltip();
+    return;
+  }
+
+  const rect = target.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) {
+    hideHoverTooltip();
+    return;
+  }
+
+  activeTipTarget = target;
+  el.novaHoverTooltipText.textContent = tipText;
+
+  const isDanger = target.matches('.danger-hover, .del, .qp-delete, .btn-stop, .strip-clear-btn, .btn-confirm-danger');
+  el.novaHoverTooltip.classList.toggle('is-danger', isDanger);
+
+  // Measure natural dimensions
+  el.novaHoverTooltip.style.left = '0px';
+  el.novaHoverTooltip.style.top = '0px';
+  const tipRect = el.novaHoverTooltip.getBoundingClientRect();
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const gap = 8;
+  const margin = 8;
+
+  let placeBottom = rect.top < tipRect.height + 16;
+  if (placeBottom && rect.bottom + tipRect.height + gap > vh - 4 && rect.top > vh / 2) {
+    placeBottom = false;
+  }
+
+  const top = placeBottom ? rect.bottom + gap : rect.top - tipRect.height - gap;
+  const centerX = rect.left + rect.width / 2;
+  const clampedLeft = Math.min(
+    Math.max(margin, centerX - tipRect.width / 2),
+    Math.max(margin, vw - tipRect.width - margin)
+  );
+  const arrowOffset = Math.min(
+    Math.max(12, centerX - clampedLeft),
+    Math.max(12, tipRect.width - 12)
+  );
+
+  el.novaHoverTooltip.classList.toggle('placement-bottom', placeBottom);
+  el.novaHoverTooltip.classList.toggle('placement-top', !placeBottom);
+  el.novaHoverTooltip.style.left = `${Math.round(clampedLeft)}px`;
+  el.novaHoverTooltip.style.top = `${Math.round(top)}px`;
+  el.novaHoverTooltip.style.setProperty('--arrow-left', `${Math.round(arrowOffset)}px`);
+  el.novaHoverTooltip.setAttribute('aria-hidden', 'false');
+  el.novaHoverTooltip.classList.add('visible');
+}
+
+function initUniversalHoverTooltips() {
+  document.addEventListener('mouseover', (e) => {
+    const target = e.target && e.target.closest ? e.target.closest(HOVER_TIP_SELECTOR) : null;
+    if (!target) {
+      if (activeTipTarget) hideHoverTooltip();
+      return;
+    }
+    if (target === activeTipTarget && !target.hasAttribute('title')) return;
+    showHoverTooltipFor(target);
+  });
+
+  document.addEventListener('mouseout', (e) => {
+    if (!activeTipTarget) return;
+    const related = e.relatedTarget;
+    if (related && activeTipTarget.contains(related)) return;
+    hideHoverTooltip();
+  });
+
+  document.addEventListener('mousedown', hideHoverTooltip, true);
+  document.addEventListener('keydown', hideHoverTooltip, true);
+  document.addEventListener('scroll', hideHoverTooltip, true);
+  window.addEventListener('blur', hideHoverTooltip);
+}
+
+async function ensureLocalSettingsRecovered() {
+  try {
+    if (typeof indexedDB === 'undefined') return;
+    const keys = [
+      'nova_settings',
+      'nova_profile',
+      'nova_conversations',
+      'nova_active_conv_id',
+      'nova_saved_items',
+      'nova_quick_prompts'
+    ];
+    const existing = await chrome.storage.local.get([...keys, 'nova_idb_migrated']);
+    if (existing.nova_idb_migrated) return;
+    if (existing && existing.nova_settings && existing.nova_settings.apiKey) {
+      await chrome.storage.local.set({ nova_idb_migrated: true });
+      return;
+    }
+
+    const idbValues = await new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+      try {
+        const req = indexedDB.open('nova-private', 1);
+        req.onupgradeneeded = () => {
+          try { req.transaction.abort(); } catch (_) {}
+          done(null);
+        };
+        req.onerror = () => done(null);
+        req.onblocked = () => done(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('values')) {
+            db.close();
+            done(null);
+            return;
+          }
+          const out = {};
+          const tx = db.transaction('values', 'readonly');
+          const store = tx.objectStore('values');
+          for (const k of keys) {
+            const g = store.get(k);
+            g.onsuccess = () => {
+              if (g.result !== undefined) out[k] = g.result;
+            };
+          }
+          tx.oncomplete = () => {
+            db.close();
+            done(out);
+          };
+          tx.onerror = () => {
+            db.close();
+            done(null);
+          };
+        };
+      } catch (_) {
+        done(null);
+      }
+    });
+
+    if (idbValues && Object.keys(idbValues).length > 0) {
+      const toRestore = {};
+      for (const [k, v] of Object.entries(idbValues)) {
+        if (existing[k] === undefined || (k === 'nova_settings' && !(existing.nova_settings && existing.nova_settings.apiKey))) {
+          toRestore[k] = v;
+        }
+      }
+      if (Object.keys(toRestore).length > 0) {
+        await chrome.storage.local.set({ ...toRestore, nova_idb_migrated: true });
+      } else {
+        await chrome.storage.local.set({ nova_idb_migrated: true });
+      }
+    } else {
+      await chrome.storage.local.set({ nova_idb_migrated: true });
+    }
+  } catch (_) {}
 }
 
 async function init() {
   if (handleOneTimeMicGrantTabIfNeeded()) return;
+  initUniversalHoverTooltips();
   bindEvents();
-  startLocalDevelopmentReload();
   connectBackgroundPort();
+  await ensureLocalSettingsRecovered();
   await Promise.all([loadSettingsAndPrompts(), loadProfile(), loadSavedAnswers()]);
   await Promise.all([syncActiveBrowserTab(), refreshActiveConversation()]);
   checkForGitHubUpdate();

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Nova",
   "short_name": "Nova",
-  "version": "2.3.10",
+  "version": "2.4.0",
   "description": "مساعد متصفح ذكي بالذكاء الاصطناعي (Gemini API) للتحكم بالصفحات، التلخيص، الرؤية البصرية، والتعبئة الآمنة.",
   "icons": {
     "16": "icons/icon16.png",
@@ -28,16 +28,16 @@
     "activeTab",
     "scripting",
     "storage",
-    "tabs",
-    "nativeMessaging"
+    "tabs"
   ],
   "host_permissions": [
-    "https://generativelanguage.googleapis.com/*",
-    "https://raw.githubusercontent.com/discord-bot7/nova-extension/*"
+    "<all_urls>"
   ],
-  "optional_host_permissions": [
-    "<all_urls>",
-    "http://*/*",
-    "https://*/*"
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
   ]
 }
