@@ -1158,11 +1158,10 @@ function renderDrawerList() {
         delBtn.addEventListener('click', async (e) => {
           e.stopPropagation();
           const confirmed = await askSafetyConfirmation({
-            title: 'حذف هذه المحادثة؟',
-            desc: `ستُحذف المحادثة نهائياً (${c.messageCount || 0} رسائل). لا يمكن التراجع بعد الحذف.`,
-            targetLabel: c.title || 'محادثة جديدة',
-            confirmText: 'حذف المحادثة'
-          });
+          title: 'حذف المحادثة',
+          desc: 'هل أنت متأكد من حذف هذه المحادثة؟',
+          confirmText: 'حذف المحادثة'
+        });
           if (!confirmed) return;
           const res = await chrome.runtime.sendMessage({ type: 'DELETE_CONVERSATION', convId: c.id });
           applyConversationPayload(res);
@@ -3085,9 +3084,8 @@ function bindEvents() {
     }
 
     const confirmed = await askSafetyConfirmation({
-      title: 'حذف وتفريغ المحادثة؟',
-      desc: `هل أنت متأكد من حذف جميع الرسائل في هذه المحادثة (${msgs.length} رسالة)؟ لا يمكن التراجع.`,
-      targetLabel: (currentConversation && currentConversation.title) || 'المحادثة الحالية',
+      title: 'حذف المحادثة',
+      desc: 'هل أنت متأكد من حذف هذه المحادثة؟',
       confirmText: 'نعم، احذف المحادثة'
     });
     if (!confirmed) return;

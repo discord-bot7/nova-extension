@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "رفيق",
   "short_name": "Rafiq",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "رفيق — مساعد متصفح ذكي بالذكاء الاصطناعي (Gemini API) للتحكم بالصفحات، التلخيص، الرؤية البصرية، والتعبئة الآمنة.",
   "icons": {
     "16": "icons/icon16.png",
