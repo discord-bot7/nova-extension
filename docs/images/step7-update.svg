@@ -1,9 +1,54 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EFF6FF"/><stop offset="1" stop-color="#F0FDF4"/></linearGradient>
-<linearGradient id="br" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
-<filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.15"/></filter></defs>
-<rect width="960" height="540" fill="url(#bg)"/>
-<circle cx="908" cy="50" r="24" fill="url(#br)"/><text x="908" y="59" font-size="24" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">7</text>
-<text x="868" y="48" font-size="28" fill="#0F172A" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحديث Nova</text><text x="868" y="76" font-size="15" fill="#475569" font-weight="500" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">عند صدور نسخة جديدة</text>
-<rect x="60" y="100" width="380" height="250" rx="16" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/><rect x="78" y="116" width="34" height="34" rx="8.5" fill="url(#br)" stroke="none" stroke-width="1" /><path d="M95.0 122.12 L97.72 130.28 L105.88 133.0 L97.72 135.72 L95.0 143.88 L92.28 135.72 L84.12 133.0 L92.28 130.28 Z" fill="#fff"/><text x="122" y="140" font-size="18" fill="#0F172A" font-weight="800" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Nova</text><rect x="78" y="166" width="344" height="64" rx="12" fill="#EAF3FF" stroke="#BFDBFE" stroke-width="1" /><text x="412" y="192" font-size="14" fill="#1D4ED8" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحديث جديد متاح لـ Nova</text><text x="412" y="214" font-size="12" fill="#475569" font-weight="500" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">حمّل أحدث نسخة للمزايا الجديدة</text><rect x="88" y="184" width="70" height="30" rx="10" fill="#2563EB" stroke="none" stroke-width="1" /><text x="123" y="204" font-size="13" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحديث</text><rect x="84" y="180" width="78" height="38" rx="12" fill="none" stroke="#F97316" stroke-width="3.5" stroke-dasharray="9 5"/><rect x="78" y="250" width="344" height="14" rx="7" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="78" y="276" width="260" height="14" rx="7" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="60" y="380" width="380" height="38" rx="19" fill="#F97316" stroke="none" stroke-width="1" /><text x="250.0" y="405" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">يظهر شريط التحديث تلقائياً داخل Nova</text><rect x="500" y="100" width="400" height="130" rx="14" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/><rect x="520" y="118" width="48" height="48" rx="12.0" fill="url(#br)" stroke="none" stroke-width="1" /><path d="M544.0 126.64 L547.84 138.16 L559.36 142.0 L547.84 145.84 L544.0 157.36 L540.16 145.84 L528.64 142.0 L540.16 138.16 Z" fill="#fff"/><text x="582" y="142" font-size="20" fill="#0F172A" font-weight="800" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Nova</text><rect x="790" y="176" width="90" height="34" rx="17" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1" /><text x="835" y="199" font-size="13" fill="#2563EB" font-weight="700" text-anchor="middle" font-family="'SF Mono','Menlo','Consolas',monospace">Reload</text><rect x="786" y="172" width="98" height="42" rx="12" fill="none" stroke="#F97316" stroke-width="3.5" stroke-dasharray="9 5"/><rect x="500" y="250" width="400" height="38" rx="19" fill="#F97316" stroke="none" stroke-width="1" /><text x="700.0" y="275" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">بعد استبدال الملفات اضغط Reload</text><line x1="700" y1="250" x2="830" y2="214" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><circle cx="830" cy="214" r="5" fill="#F97316"/><rect x="500" y="320" width="400" height="64" rx="12" fill="#0F172A" stroke="none" stroke-width="1" /><text x="520" y="348" font-size="13" fill="#4ADE80" font-weight="500" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">cd nova-extension</text><text x="520" y="370" font-size="13" fill="#4ADE80" font-weight="500" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">git pull</text><text x="700" y="412" font-size="13" fill="#64748B" font-weight="500" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">أو إذا ثبّتها بـ git clone فأمر git pull يكفي</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" dir="rtl">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#F7FAF9"/>
+    <stop offset="1" stop-color="#DFF6EE"/>
+  </linearGradient>
+  <linearGradient id="br" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0FB398"/>
+    <stop offset="1" stop-color="#057260"/>
+  </linearGradient>
+  <linearGradient id="tile" x1="0.2" y1="0" x2="0.8" y2="1">
+    <stop stop-color="#0FB398"/>
+    <stop offset=".6" stop-color="#038373"/>
+    <stop offset="1" stop-color="#015349"/>
+  </linearGradient>
+  <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#083B32" flood-opacity="0.11"/>
+  </filter>
+</defs>
+<rect width="960" height="540" rx="18" fill="url(#bg)"/>
+<circle cx="902" cy="50" r="24" fill="url(#br)"/>
+<text x="902" y="59" font-size="23" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">7</text>
+<text x="862" y="47" font-size="27" fill="#172E2C" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحديث رفيق عند صدور نسخة جديدة</text>
+<text x="862" y="75" font-size="14.5" fill="#556B68" font-weight="600" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">يظهر تنبيه تلقائي مع زر ما الجديد وتفاصيل التحديث</text><rect x="60" y="102" width="840" height="408" rx="16" fill="#fff" stroke="#DCE6E3" stroke-width="1.6" filter="url(#sh)"/>
+<rect x="60" y="102" width="840" height="44" rx="16" fill="#EAF0EE"/>
+<rect x="60" y="130" width="840" height="16" fill="#EAF0EE"/>
+<circle cx="88" cy="124" r="6" fill="#F87171"/>
+<circle cx="108" cy="124" r="6" fill="#FBBF24"/>
+<circle cx="128" cy="124" r="6" fill="#34D399"/>
+<rect x="156" y="111" width="670" height="26" rx="13" fill="#fff" stroke="#DCE6E3"/>
+<text x="174" y="129" font-size="13" fill="#556B68" font-weight="600" font-family="'SF Mono','Menlo','Consolas',monospace">chrome://extensions</text><rect x="112" y="176" width="736" height="66" rx="14" fill="#DFF6EE" stroke="#087561" stroke-width="1.4"/>
+  <text x="822" y="205" font-size="15.5" fill="#087561" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحديث جديد متاح لـ رفيق (v3.0.0)</text>
+  <text x="822" y="227" font-size="12.5" fill="#556B68" font-weight="600" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">اضغط «ما الجديد» لمعاينة التفاصيل والصور قبل التنزيل</text>
+  <rect x="134" y="191" width="90" height="36" rx="10" fill="url(#br)"/>
+  <text x="179" y="214" font-size="13.5" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحديث</text>
+  <rect x="234" y="191" width="98" height="36" rx="10" fill="#fff" stroke="#087561"/>
+  <text x="283" y="214" font-size="13" fill="#087561" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">ما الجديد</text>
+
+  <rect x="276" y="280" width="408" height="178" rx="16" fill="#fff" stroke="#DCE6E3" filter="url(#sh)"/>
+  <g transform="translate(300,304) scale(0.4531)">
+  <rect width="128" height="128" rx="32" fill="url(#tile)"/>
+  <path fill="#baffdf" d="M33 12C35 23 37 25 48 27C37 29 35 31 33 42C31 31 29 29 18 27C29 25 31 23 33 12Z"/>
+  <path fill="#66e8c5" d="M50 100L75 84 61 73Z"/>
+  <path fill="#0f7c6b" d="M43 68L50 100 106 21Z"/>
+  <path fill="#a3ffe0" d="M18 54L101 20Q106 18 108 21L44 70 18 61Q11 58 18 54Z"/>
+  <path fill="#fff" d="M55 76L107 20Q110 21 109 26L86 104Q84 111 79 106Z"/>
+</g>
+  <text x="376" y="330" font-size="22" fill="#172E2C" font-weight="800" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">رفيق</text>
+  <text x="428" y="330" font-size="14" fill="#087561" font-weight="800" font-family="'SF Mono','Menlo','Consolas',monospace">3.0.0</text>
+  <text x="376" y="356" font-size="13" fill="#556B68" font-weight="600" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">استبدل الملفات ثم اضغط تحديث ↻</text>
+  <circle cx="634" cy="410" r="22" fill="#DFF6EE" stroke="#087561" stroke-width="1.8"/>
+  <text x="634" y="418" font-size="22" fill="#087561" font-weight="800" text-anchor="middle">↻</text>
+  <circle cx="634" cy="410" r="29" fill="none" stroke="#F97316" stroke-width="3" stroke-dasharray="7 4"/>
 </svg>

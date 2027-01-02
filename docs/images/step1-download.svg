@@ -1,9 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EFF6FF"/><stop offset="1" stop-color="#F0FDF4"/></linearGradient>
-<linearGradient id="br" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
-<filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.15"/></filter></defs>
-<rect width="960" height="540" fill="url(#bg)"/>
-<circle cx="908" cy="50" r="24" fill="url(#br)"/><text x="908" y="59" font-size="24" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">1</text>
-<text x="868" y="48" font-size="28" fill="#0F172A" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحميل ملفات Nova</text><text x="868" y="76" font-size="15" fill="#475569" font-weight="500" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">حمّل المشروع من GitHub كملف ZIP ثم فك الضغط</text>
-<rect x="60" y="100" width="840" height="410" rx="16" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/><rect x="60" y="100" width="840" height="46" rx="16" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="60" y="130" width="840" height="16" rx="0" fill="#F1F5F9" stroke="none" stroke-width="1" /><circle cx="90" cy="123" r="6" fill="#F87171"/><circle cx="110" cy="123" r="6" fill="#FBBF24"/><circle cx="130" cy="123" r="6" fill="#34D399"/><rect x="160" y="109" width="600" height="28" rx="14" fill="#fff" stroke="#E2E8F0" stroke-width="1" /><text x="180" y="128" font-size="14" fill="#334155" font-weight="500" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">github.com/discord-bot7/nova-extension</text><text x="100" y="196" font-size="22" fill="#0F172A" font-weight="700" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">discord-bot7 / nova-extension</text><rect x="100" y="215" width="380" height="14" rx="7" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="100" y="240" width="300" height="14" rx="7" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="700" y="168" width="120" height="38" rx="8" fill="#1F883D" stroke="none" stroke-width="1" /><text x="760" y="193" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Mono','Menlo','Consolas',monospace">&lt;&gt; Code  v</text><rect x="696" y="164" width="128" height="46" rx="12" fill="none" stroke="#F97316" stroke-width="3.5" stroke-dasharray="9 5"/><rect x="540" y="214" width="290" height="170" rx="10" fill="#fff" stroke="#D0D7DE" stroke-width="1.5" filter="url(#sh)"/><text x="560" y="240" font-size="14" fill="#24292F" font-weight="700" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Clone  (HTTPS)</text><rect x="556" y="250" width="258" height="30" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" /><text x="566" y="270" font-size="11" fill="#57606A" font-weight="400" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">git clone https://github.com/...</text><rect x="556" y="316" width="258" height="44" rx="8" fill="#DDF4FF" stroke="#54AEFF" stroke-width="1.5" /><text x="574" y="344" font-size="16" fill="#0969DA" font-weight="700" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Download ZIP</text><rect x="552" y="312" width="266" height="52" rx="12" fill="none" stroke="#F97316" stroke-width="3.5" stroke-dasharray="9 5"/><rect x="100" y="300" width="330" height="38" rx="19" fill="#F97316" stroke="none" stroke-width="1" /><text x="265.0" y="325" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">اضغط Code ثم Download ZIP وفك الضغط</text><line x1="430" y1="319" x2="548" y2="338" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><circle cx="548" cy="338" r="5" fill="#F97316"/><rect x="100" y="410" width="420" height="54" rx="10" fill="#0F172A" stroke="none" stroke-width="1" /><text x="120" y="442" font-size="12" fill="#4ADE80" font-weight="500" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">git clone https://github.com/discord-bot7/nova-extension.git</text><text x="100" y="486" font-size="13" fill="#64748B" font-weight="500" text-anchor="start" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">أو استخدم أمر git clone أعلاه</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" dir="rtl">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#F7FAF9"/>
+    <stop offset="1" stop-color="#DFF6EE"/>
+  </linearGradient>
+  <linearGradient id="br" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0FB398"/>
+    <stop offset="1" stop-color="#057260"/>
+  </linearGradient>
+  <linearGradient id="tile" x1="0.2" y1="0" x2="0.8" y2="1">
+    <stop stop-color="#0FB398"/>
+    <stop offset=".6" stop-color="#038373"/>
+    <stop offset="1" stop-color="#015349"/>
+  </linearGradient>
+  <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#083B32" flood-opacity="0.11"/>
+  </filter>
+</defs>
+<rect width="960" height="540" rx="18" fill="url(#bg)"/>
+<circle cx="902" cy="50" r="24" fill="url(#br)"/>
+<text x="902" y="59" font-size="23" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">1</text>
+<text x="862" y="47" font-size="27" fill="#172E2C" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">تحميل ملفات رفيق</text>
+<text x="862" y="75" font-size="14.5" fill="#556B68" font-weight="600" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">حمّل المشروع من GitHub كملف ZIP ثم فك الضغط</text><rect x="60" y="102" width="840" height="408" rx="16" fill="#fff" stroke="#DCE6E3" stroke-width="1.6" filter="url(#sh)"/>
+<rect x="60" y="102" width="840" height="44" rx="16" fill="#EAF0EE"/>
+<rect x="60" y="130" width="840" height="16" fill="#EAF0EE"/>
+<circle cx="88" cy="124" r="6" fill="#F87171"/>
+<circle cx="108" cy="124" r="6" fill="#FBBF24"/>
+<circle cx="128" cy="124" r="6" fill="#34D399"/>
+<rect x="156" y="111" width="670" height="26" rx="13" fill="#fff" stroke="#DCE6E3"/>
+<text x="174" y="129" font-size="13" fill="#556B68" font-weight="600" font-family="'SF Mono','Menlo','Consolas',monospace">github.com/discord-bot7/nova-extension</text><text x="100" y="196" font-size="22" fill="#172E2C" font-weight="800" font-family="'SF Mono','Menlo','Consolas',monospace">discord-bot7 / nova-extension</text>
+  <rect x="100" y="216" width="340" height="12" rx="6" fill="#EAF0EE"/>
+  <rect x="100" y="238" width="260" height="12" rx="6" fill="#EAF0EE"/>
+  <rect x="698" y="168" width="136" height="40" rx="10" fill="url(#br)"/>
+  <text x="766" y="193" font-size="14.5" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Mono','Menlo','Consolas',monospace">&lt;&gt; Code v</text>
+  <rect x="693" y="163" width="146" height="50" rx="13" fill="none" stroke="#F97316" stroke-width="3" stroke-dasharray="8 5"/>
+  <rect x="540" y="220" width="294" height="162" rx="12" fill="#fff" stroke="#DCE6E3" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="560" y="246" font-size="13.5" fill="#172E2C" font-weight="700" font-family="'SF Mono','Menlo','Consolas',monospace">Clone (HTTPS)</text>
+  <rect x="558" y="258" width="258" height="30" rx="7" fill="#F7FAF9" stroke="#DCE6E3"/>
+  <text x="568" y="278" font-size="11" fill="#556B68" font-family="'SF Mono','Menlo','Consolas',monospace">git clone https://github.com/...</text>
+  <rect x="558" y="314" width="258" height="46" rx="10" fill="#DFF6EE" stroke="#087561" stroke-width="1.5"/>
+  <text x="687" y="343" font-size="16" fill="#087561" font-weight="800" text-anchor="middle" font-family="'SF Mono','Menlo','Consolas',monospace">Download ZIP</text>
+  <rect x="553" y="309" width="268" height="56" rx="13" fill="none" stroke="#F97316" stroke-width="3" stroke-dasharray="8 5"/>
+  <rect x="100" y="314" width="340" height="38" rx="19" fill="#087561"/>
+<text x="270.0" y="338" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">اضغط Code ثم Download ZIP وفك الضغط</text>
+  <line x1="440" y1="333" x2="549" y2="337" stroke="#F97316" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="549" cy="337" r="5" fill="#F97316"/>
+  <rect x="100" y="410" width="440" height="52" rx="11" fill="#101819"/>
+  <text x="118" y="441" font-size="12" fill="#77E3C3" font-weight="600" font-family="'SF Mono','Menlo','Consolas',monospace">git clone https://github.com/discord-bot7/nova-extension.git</text>
+  <text x="100" y="484" font-size="13" fill="#556B68" font-weight="600" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">أو حمّل أحدث إصدار مباشرة من صفحة Releases</text>
 </svg>

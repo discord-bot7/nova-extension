@@ -1,9 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EFF6FF"/><stop offset="1" stop-color="#F0FDF4"/></linearGradient>
-<linearGradient id="br" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
-<filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.15"/></filter></defs>
-<rect width="960" height="540" fill="url(#bg)"/>
-<circle cx="908" cy="50" r="24" fill="url(#br)"/><text x="908" y="59" font-size="24" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">3</text>
-<text x="868" y="48" font-size="28" fill="#0F172A" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">فعّل وضع المطوّر</text><text x="868" y="76" font-size="15" fill="#475569" font-weight="500" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">شغّل مفتاح Developer mode في أعلى الصفحة</text>
-<rect x="60" y="100" width="840" height="410" rx="16" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/><rect x="60" y="100" width="840" height="46" rx="16" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="60" y="130" width="840" height="16" rx="0" fill="#F1F5F9" stroke="none" stroke-width="1" /><circle cx="90" cy="123" r="6" fill="#F87171"/><circle cx="110" cy="123" r="6" fill="#FBBF24"/><circle cx="130" cy="123" r="6" fill="#34D399"/><rect x="160" y="109" width="600" height="28" rx="14" fill="#fff" stroke="#E2E8F0" stroke-width="1" /><text x="180" y="128" font-size="14" fill="#334155" font-weight="500" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">chrome://extensions</text><rect x="60" y="146" width="840" height="56" rx="0" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1" /><text x="90" y="181" font-size="22" fill="#0F172A" font-weight="700" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Extensions</text><text x="740" y="181" font-size="15" fill="#334155" font-weight="600" text-anchor="end" font-family="'SF Mono','Menlo','Consolas',monospace">Developer mode</text><rect x="756" y="168" width="48" height="26" rx="13" fill="#2563EB" stroke="none" stroke-width="1" /><circle cx="791" cy="181" r="10" fill="#fff"/><rect x="622" y="154" width="198" height="54" rx="12" fill="none" stroke="#F97316" stroke-width="3.5" stroke-dasharray="9 5"/><rect x="90" y="230" width="250" height="110" rx="12" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="360" y="230" width="250" height="110" rx="12" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="630" y="230" width="250" height="110" rx="12" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="250" y="400" width="460" height="38" rx="19" fill="#F97316" stroke="none" stroke-width="1" /><text x="480.0" y="425" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">فعّل وضع المطوّر Developer mode من أعلى اليمين</text><line x1="600" y1="400" x2="760" y2="206" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><circle cx="760" cy="206" r="5" fill="#F97316"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" dir="rtl">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#F7FAF9"/>
+    <stop offset="1" stop-color="#DFF6EE"/>
+  </linearGradient>
+  <linearGradient id="br" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0FB398"/>
+    <stop offset="1" stop-color="#057260"/>
+  </linearGradient>
+  <linearGradient id="tile" x1="0.2" y1="0" x2="0.8" y2="1">
+    <stop stop-color="#0FB398"/>
+    <stop offset=".6" stop-color="#038373"/>
+    <stop offset="1" stop-color="#015349"/>
+  </linearGradient>
+  <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#083B32" flood-opacity="0.11"/>
+  </filter>
+</defs>
+<rect width="960" height="540" rx="18" fill="url(#bg)"/>
+<circle cx="902" cy="50" r="24" fill="url(#br)"/>
+<text x="902" y="59" font-size="23" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">3</text>
+<text x="862" y="47" font-size="27" fill="#172E2C" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">فعّل وضع مطوّر البرامج</text>
+<text x="862" y="75" font-size="14.5" fill="#556B68" font-weight="600" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">شغّل مفتاح Developer mode في أعلى يمين الصفحة</text><rect x="60" y="102" width="840" height="408" rx="16" fill="#fff" stroke="#DCE6E3" stroke-width="1.6" filter="url(#sh)"/>
+<rect x="60" y="102" width="840" height="44" rx="16" fill="#EAF0EE"/>
+<rect x="60" y="130" width="840" height="16" fill="#EAF0EE"/>
+<circle cx="88" cy="124" r="6" fill="#F87171"/>
+<circle cx="108" cy="124" r="6" fill="#FBBF24"/>
+<circle cx="128" cy="124" r="6" fill="#34D399"/>
+<rect x="156" y="111" width="670" height="26" rx="13" fill="#fff" stroke="#DCE6E3"/>
+<text x="174" y="129" font-size="13" fill="#556B68" font-weight="600" font-family="'SF Mono','Menlo','Consolas',monospace">chrome://extensions</text><text x="108" y="206" font-size="22" fill="#172E2C" font-weight="800" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">Extensions</text>
+  <text x="720" y="204" font-size="15" fill="#556B68" font-weight="700" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">Developer mode</text>
+  <rect x="742" y="182" width="66" height="34" rx="17" fill="#087561"/>
+  <circle cx="791" cy="199" r="13" fill="#fff"/>
+  <rect x="734" y="175" width="82" height="48" rx="22" fill="none" stroke="#F97316" stroke-width="3" stroke-dasharray="8 5"/>
+  <rect x="380" y="260" width="340" height="38" rx="19" fill="#087561"/>
+<text x="550.0" y="284" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">فعّل هذا المفتاح لإظهار زر التحميل</text>
+  <line x1="720" y1="278" x2="770" y2="225" stroke="#F97316" stroke-width="3"/>
+  <circle cx="770" cy="225" r="5" fill="#F97316"/>
+  <rect x="108" y="338" width="700" height="120" rx="14" fill="#DFF6EE" stroke="#BCE3D6"/>
+  <text x="458" y="405" font-size="16" fill="#087561" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">بعد التفعيل ستظهر أزرار: Load unpacked · Pack extension · Update</text>
 </svg>

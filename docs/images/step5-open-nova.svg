@@ -1,9 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EFF6FF"/><stop offset="1" stop-color="#F0FDF4"/></linearGradient>
-<linearGradient id="br" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1D4ED8"/></linearGradient>
-<filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#0F172A" flood-opacity="0.15"/></filter></defs>
-<rect width="960" height="540" fill="url(#bg)"/>
-<circle cx="908" cy="50" r="24" fill="url(#br)"/><text x="908" y="59" font-size="24" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">5</text>
-<text x="868" y="48" font-size="28" fill="#0F172A" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">افتح Nova</text><text x="868" y="76" font-size="15" fill="#475569" font-weight="500" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">اضغط أيقونة Nova لتفتح اللوحة الجانبية</text>
-<rect x="60" y="100" width="840" height="410" rx="16" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/><rect x="60" y="100" width="840" height="46" rx="16" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="60" y="130" width="840" height="16" rx="0" fill="#F1F5F9" stroke="none" stroke-width="1" /><circle cx="90" cy="123" r="6" fill="#F87171"/><circle cx="110" cy="123" r="6" fill="#FBBF24"/><circle cx="130" cy="123" r="6" fill="#34D399"/><rect x="160" y="109" width="600" height="28" rx="14" fill="#fff" stroke="#E2E8F0" stroke-width="1" /><text x="180" y="128" font-size="14" fill="#334155" font-weight="500" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">chrome://extensions</text><rect x="846" y="108" width="28" height="28" rx="7.0" fill="url(#br)" stroke="none" stroke-width="1" /><path d="M860.0 113.04 L862.24 119.76 L868.96 122.0 L862.24 124.24 L860.0 130.96 L857.76 124.24 L851.04 122.0 L857.76 119.76 Z" fill="#fff"/><rect x="842" y="104" width="36" height="36" rx="12" fill="none" stroke="#F97316" stroke-width="3.5" stroke-dasharray="9 5"/><circle cx="810" cy="122" r="9" fill="#CBD5E1"/><rect x="90" y="170" width="330" height="160" rx="14" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" /><rect x="110" y="190" width="56" height="56" rx="14.0" fill="url(#br)" stroke="none" stroke-width="1" /><path d="M138.0 200.08 L142.48 213.52 L155.92 218.0 L142.48 222.48 L138.0 235.92 L133.52 222.48 L120.08 218.0 L133.52 213.52 Z" fill="#fff"/><text x="186" y="212" font-size="22" fill="#0F172A" font-weight="800" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Nova</text><text x="250" y="212" font-size="13" fill="#64748B" font-weight="600" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">1.0.1</text><text x="400" y="244" font-size="14" fill="#475569" font-weight="500" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">مساعد المتصفح الذكي</text><rect x="110" y="284" width="76" height="30" rx="15" fill="#fff" stroke="#CBD5E1" stroke-width="1" /><text x="148" y="304" font-size="12" fill="#334155" font-weight="600" text-anchor="middle" font-family="'SF Mono','Menlo','Consolas',monospace">Details</text><rect x="196" y="284" width="76" height="30" rx="15" fill="#fff" stroke="#CBD5E1" stroke-width="1" /><text x="234" y="304" font-size="12" fill="#334155" font-weight="600" text-anchor="middle" font-family="'SF Mono','Menlo','Consolas',monospace">Remove</text><rect x="360" y="188" width="44" height="24" rx="12" fill="#2563EB" stroke="none" stroke-width="1" /><circle cx="392" cy="200" r="9" fill="#fff"/><rect x="560" y="146" width="330" height="356" rx="12" fill="#fff" stroke="#E2E8F0" stroke-width="1.5" filter="url(#sh)"/><rect x="578" y="160" width="34" height="34" rx="8.5" fill="url(#br)" stroke="none" stroke-width="1" /><path d="M595.0 166.12 L597.72 174.28 L605.88 177.0 L597.72 179.72 L595.0 187.88 L592.28 179.72 L584.12 177.0 L592.28 174.28 Z" fill="#fff"/><text x="622" y="184" font-size="18" fill="#0F172A" font-weight="800" text-anchor="start" font-family="'SF Mono','Menlo','Consolas',monospace">Nova</text><rect x="578" y="206" width="296" height="34" rx="12" fill="#F1F5F9" stroke="none" stroke-width="1" /><rect x="580" y="208" width="96" height="30" rx="10" fill="#fff" stroke="none" stroke-width="1" /><text x="628" y="229" font-size="12" fill="#2563EB" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">الدردشة</text><text x="726" y="229" font-size="12" fill="#64748B" font-weight="600" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">ملفي</text><text x="824" y="229" font-size="12" fill="#64748B" font-weight="600" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">الإعدادات</text><text x="726" y="320" font-size="20" fill="#0F172A" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">أهلاً بك في Nova</text><text x="726" y="348" font-size="13" fill="#64748B" font-weight="500" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">مساعدك الشخصي في المتصفح</text><rect x="90" y="370" width="430" height="38" rx="19" fill="#F97316" stroke="none" stroke-width="1" /><text x="305.0" y="395" font-size="15" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">اضغط أيقونة Nova في شريط الإضافات</text><line x1="520" y1="380" x2="846" y2="128" stroke="#F97316" stroke-width="3" stroke-linecap="round"/><circle cx="846" cy="128" r="5" fill="#F97316"/><text x="305" y="440" font-size="13" fill="#64748B" font-weight="500" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">إذا لم تظهر الأيقونة: اضغط أيقونة الإضافات ثم دبوس Nova</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" dir="rtl">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#F7FAF9"/>
+    <stop offset="1" stop-color="#DFF6EE"/>
+  </linearGradient>
+  <linearGradient id="br" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#0FB398"/>
+    <stop offset="1" stop-color="#057260"/>
+  </linearGradient>
+  <linearGradient id="tile" x1="0.2" y1="0" x2="0.8" y2="1">
+    <stop stop-color="#0FB398"/>
+    <stop offset=".6" stop-color="#038373"/>
+    <stop offset="1" stop-color="#015349"/>
+  </linearGradient>
+  <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+    <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#083B32" flood-opacity="0.11"/>
+  </filter>
+</defs>
+<rect width="960" height="540" rx="18" fill="url(#bg)"/>
+<circle cx="902" cy="50" r="24" fill="url(#br)"/>
+<text x="902" y="59" font-size="23" fill="#fff" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">5</text>
+<text x="862" y="47" font-size="27" fill="#172E2C" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">افتح رفيق من شريط الإضافات</text>
+<text x="862" y="75" font-size="14.5" fill="#556B68" font-weight="600" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">ثبّت أيقونة رفيق واضغط عليها لفتح اللوحة الجانبية</text><rect x="60" y="102" width="840" height="408" rx="16" fill="#fff" stroke="#DCE6E3" stroke-width="1.6" filter="url(#sh)"/>
+<rect x="60" y="102" width="840" height="44" rx="16" fill="#EAF0EE"/>
+<rect x="60" y="130" width="840" height="16" fill="#EAF0EE"/>
+<circle cx="88" cy="124" r="6" fill="#F87171"/>
+<circle cx="108" cy="124" r="6" fill="#FBBF24"/>
+<circle cx="128" cy="124" r="6" fill="#34D399"/>
+<rect x="156" y="111" width="670" height="26" rx="13" fill="#fff" stroke="#DCE6E3"/>
+<text x="174" y="129" font-size="13" fill="#556B68" font-weight="600" font-family="'SF Mono','Menlo','Consolas',monospace">chrome://extensions</text><g transform="translate(812,106) scale(0.2812)">
+  <rect width="128" height="128" rx="32" fill="url(#tile)"/>
+  <path fill="#baffdf" d="M33 12C35 23 37 25 48 27C37 29 35 31 33 42C31 31 29 29 18 27C29 25 31 23 33 12Z"/>
+  <path fill="#66e8c5" d="M50 100L75 84 61 73Z"/>
+  <path fill="#0f7c6b" d="M43 68L50 100 106 21Z"/>
+  <path fill="#a3ffe0" d="M18 54L101 20Q106 18 108 21L44 70 18 61Q11 58 18 54Z"/>
+  <path fill="#fff" d="M55 76L107 20Q110 21 109 26L86 104Q84 111 79 106Z"/>
+</g>
+  <rect x="807" y="101" width="46" height="46" rx="12" fill="none" stroke="#F97316" stroke-width="3" stroke-dasharray="7 4"/>
+
+  <rect x="92" y="176" width="380" height="190" rx="16" fill="#fff" stroke="#DCE6E3" filter="url(#sh)"/>
+  <g transform="translate(114,198) scale(0.4531)">
+  <rect width="128" height="128" rx="32" fill="url(#tile)"/>
+  <path fill="#baffdf" d="M33 12C35 23 37 25 48 27C37 29 35 31 33 42C31 31 29 29 18 27C29 25 31 23 33 12Z"/>
+  <path fill="#66e8c5" d="M50 100L75 84 61 73Z"/>
+  <path fill="#0f7c6b" d="M43 68L50 100 106 21Z"/>
+  <path fill="#a3ffe0" d="M18 54L101 20Q106 18 108 21L44 70 18 61Q11 58 18 54Z"/>
+  <path fill="#fff" d="M55 76L107 20Q110 21 109 26L86 104Q84 111 79 106Z"/>
+</g>
+  <text x="190" y="226" font-size="22" fill="#172E2C" font-weight="800" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">رفيق</text>
+  <text x="242" y="226" font-size="14" fill="#087561" font-weight="800" font-family="'SF Mono','Menlo','Consolas',monospace">3.0.0</text>
+  <text x="190" y="252" font-size="13.5" fill="#556B68" font-weight="600" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">مساعد المتصفح الذكي</text>
+  <rect x="386" y="206" width="56" height="28" rx="14" fill="#087561"/>
+  <circle cx="428" cy="220" r="11" fill="#fff"/>
+  <rect x="114" y="302" width="100" height="32" rx="16" fill="#F7FAF9" stroke="#DCE6E3"/>
+  <text x="164" y="323" font-size="13" fill="#172E2C" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">Details</text>
+  <rect x="228" y="302" width="100" height="32" rx="16" fill="#F7FAF9" stroke="#DCE6E3"/>
+  <text x="278" y="323" font-size="13" fill="#172E2C" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">Remove</text>
+
+  <rect x="526" y="172" width="340" height="314" rx="16" fill="#F7FAF9" stroke="#DCE6E3" filter="url(#sh)"/>
+  <g transform="translate(796,190) scale(0.3281)">
+  <rect width="128" height="128" rx="32" fill="url(#tile)"/>
+  <path fill="#baffdf" d="M33 12C35 23 37 25 48 27C37 29 35 31 33 42C31 31 29 29 18 27C29 25 31 23 33 12Z"/>
+  <path fill="#66e8c5" d="M50 100L75 84 61 73Z"/>
+  <path fill="#0f7c6b" d="M43 68L50 100 106 21Z"/>
+  <path fill="#a3ffe0" d="M18 54L101 20Q106 18 108 21L44 70 18 61Q11 58 18 54Z"/>
+  <path fill="#fff" d="M55 76L107 20Q110 21 109 26L86 104Q84 111 79 106Z"/>
+</g>
+  <text x="782" y="218" font-size="20" fill="#172E2C" font-weight="800" text-anchor="end" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">رفيق</text>
+  <rect x="546" y="246" width="300" height="34" rx="11" fill="#EAF0EE"/>
+  <rect x="746" y="250" width="96" height="26" rx="8" fill="#fff"/>
+  <text x="794" y="268" font-size="12" fill="#087561" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">الدردشة</text>
+  <text x="696" y="268" font-size="12" fill="#556B68" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">ملفي</text>
+  <text x="596" y="268" font-size="12" fill="#556B68" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">الإعدادات</text>
+  <g transform="translate(668,304) scale(0.4375)">
+  <rect width="128" height="128" rx="32" fill="url(#tile)"/>
+  <path fill="#baffdf" d="M33 12C35 23 37 25 48 27C37 29 35 31 33 42C31 31 29 29 18 27C29 25 31 23 33 12Z"/>
+  <path fill="#66e8c5" d="M50 100L75 84 61 73Z"/>
+  <path fill="#0f7c6b" d="M43 68L50 100 106 21Z"/>
+  <path fill="#a3ffe0" d="M18 54L101 20Q106 18 108 21L44 70 18 61Q11 58 18 54Z"/>
+  <path fill="#fff" d="M55 76L107 20Q110 21 109 26L86 104Q84 111 79 106Z"/>
+</g>
+  <text x="696" y="394" font-size="19" fill="#172E2C" font-weight="800" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">كيف أقدر أساعدك؟</text>
+  <text x="696" y="420" font-size="13" fill="#556B68" font-weight="600" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">رفيقك الذكي في كل صفحة</text>
+
+  <rect x="92" y="412" width="380" height="38" rx="19" fill="#087561"/>
+<text x="282.0" y="436" font-size="14" fill="#fff" font-weight="700" text-anchor="middle" font-family="'SF Pro Arabic','Segoe UI','Tahoma','Arial',sans-serif">اضغط أيقونة رفيق في شريط الإضافات بالأعلى</text>
+  <line x1="472" y1="428" x2="804" y2="148" stroke="#F97316" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="804" cy="148" r="5" fill="#F97316"/>
 </svg>
