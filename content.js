@@ -1227,9 +1227,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .nova-hl-box.cobalt {
-      border: 2px solid #2563EB;
-      background: rgba(37, 99, 235, 0.08);
-      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14), 0 8px 20px rgba(37, 99, 235, 0.12);
+      border: 2px solid #087561;
+      background: rgba(8, 117, 97, 0.08);
+      box-shadow: 0 0 0 4px rgba(8, 117, 97, 0.14), 0 8px 20px rgba(8, 117, 97, 0.12);
     }
 
     .nova-hl-box.emerald {
@@ -1264,8 +1264,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     .nova-hl-box.cobalt .nova-hl-badge {
       background: #FFFFFF;
-      color: #1D4ED8;
-      border: 1px solid rgba(37, 99, 235, 0.22);
+      color: #057260;
+      border: 1px solid rgba(8, 117, 97, 0.22);
     }
 
     .nova-hl-box.emerald .nova-hl-badge {
@@ -1302,15 +1302,15 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       min-width: 38px;
       height: 38px;
       border-radius: 999px;
-      border: 1px solid rgba(37, 99, 235, 0.18);
+      border: 1px solid rgba(8, 117, 97, 0.18);
       background: #FFFFFF;
-      color: #2563EB;
+      color: #087561;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       direction: rtl;
       cursor: pointer;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(37, 99, 235, 0.14);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(8, 117, 97, 0.14);
       padding: 0 10px;
       outline: none;
       overflow: hidden;
@@ -1338,9 +1338,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     .nova-fab:hover {
       transform: translateY(-2px);
-      background: #2563EB;
+      background: #087561;
       color: #FFFFFF;
-      box-shadow: 0 12px 28px rgba(37, 99, 235, 0.32);
+      box-shadow: 0 12px 28px rgba(8, 117, 97, 0.32);
     }
 
     .nova-fab:hover .nova-fab-label {
@@ -1389,7 +1389,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      color: #0F172A;
+      color: #172E2C;
       animation: qaModalIn 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
@@ -1420,7 +1420,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       justify-content: space-between;
       padding: 14px 18px;
       border-bottom: 1px solid #F1F5F9;
-      background: linear-gradient(180deg, #FFFFFF 0%, #FAFCFF 100%);
+      background: linear-gradient(180deg, #FFFFFF 0%, #F7FAF9 100%);
     }
 
     .qa-brand {
@@ -1433,23 +1433,23 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       width: 30px;
       height: 30px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+      background: linear-gradient(135deg, #0FB398 0%, #087561 100%);
       color: #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+      box-shadow: 0 4px 12px rgba(8, 117, 97, 0.28);
     }
 
     .qa-title {
       font-size: 14.5px;
       font-weight: 700;
-      color: #0F172A;
+      color: #172E2C;
     }
 
     .qa-subtitle {
       font-size: 11px;
-      color: #64748B;
+      color: #556B68;
       font-weight: 500;
     }
 
@@ -1458,8 +1458,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       height: 30px;
       border-radius: 999px;
       border: 1px solid transparent;
-      background: #F8FAFC;
-      color: #64748B;
+      background: #F7FAF9;
+      color: #556B68;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -1507,9 +1507,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-quote-card {
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
-      border-right: 3px solid #2563EB;
+      background: #F7FAF9;
+      border: 1px solid #DCE6E3;
+      border-right: 3px solid #087561;
       border-radius: 12px;
       padding: 10px 12px;
       position: relative;
@@ -1518,7 +1518,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     .qa-quote-text {
       font-size: 12.5px;
       line-height: 1.6;
-      color: #334155;
+      color: #294643;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
@@ -1537,7 +1537,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       margin-top: 5px;
       background: none;
       border: none;
-      color: #2563EB;
+      color: #087561;
       font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
@@ -1555,7 +1555,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-chip {
-      border: 1px solid #E2E8F0;
+      border: 1px solid #DCE6E3;
       background: #FFFFFF;
       color: #1E293B;
       border-radius: 999px;
@@ -1571,11 +1571,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-chip:hover:not(:disabled) {
-      border-color: #93C5FD;
-      background: #EFF6FF;
-      color: #1D4ED8;
+      border-color: #8AD8C2;
+      background: #DFF6EE;
+      color: #057260;
       transform: translateY(-1px);
-      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.12);
+      box-shadow: 0 4px 10px rgba(8, 117, 97, 0.12);
     }
 
     .qa-chip:active:not(:disabled) {
@@ -1595,7 +1595,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     .qa-answer-box {
       background: #FFFFFF;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #DCE6E3;
       border-radius: 14px;
       padding: 13px 14px;
       box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
@@ -1613,9 +1613,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-user-bubble {
-      background: #EFF6FF;
-      color: #1E3A8A;
-      border: 1px solid #DBEAFE;
+      background: #DFF6EE;
+      color: #085B4C;
+      border: 1px solid #CBEBE0;
       border-radius: 13px 13px 4px 13px;
       padding: 8px 12px;
       font-size: 12.5px;
@@ -1632,8 +1632,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       align-items: center;
       gap: 4px;
       background: #FFFFFF;
-      border: 1px solid #E2E8F0;
-      color: #475569;
+      border: 1px solid #DCE6E3;
+      color: #556B68;
       border-radius: 999px;
       padding: 3px 8px;
       font-size: 10.5px;
@@ -1656,9 +1656,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-user-copy:hover {
-      background: #EFF6FF;
-      border-color: #BFDBFE;
-      color: #1D4ED8;
+      background: #DFF6EE;
+      border-color: #BCE3D6;
+      color: #057260;
     }
 
     .qa-user-copy.copied {
@@ -1675,17 +1675,17 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     .qa-answer-content {
       font-size: 13.5px;
       line-height: 1.7;
-      color: #0F172A;
+      color: #172E2C;
     }
 
     .qa-paragraph { margin: 0 0 8px 0; }
     .qa-paragraph:last-child { margin-bottom: 0; }
-    .qa-heading { font-weight: 700; font-size: 14px; margin: 6px 0 4px 0; color: #0F172A; }
+    .qa-heading { font-weight: 700; font-size: 14px; margin: 6px 0 4px 0; color: #172E2C; }
     .qa-list { margin: 4px 0 8px 0; padding-right: 20px; padding-left: 0; }
     .qa-list li { margin-bottom: 4px; }
     .qa-inline-code {
       background: #F1F5F9;
-      color: #1D4ED8;
+      color: #057260;
       padding: 1px 6px;
       border-radius: 5px;
       font-size: 12px;
@@ -1694,8 +1694,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       display: inline-block;
     }
     .qa-code-block {
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
+      background: #F7FAF9;
+      border: 1px solid #DCE6E3;
       border-radius: 10px;
       padding: 10px 12px;
       overflow-x: auto;
@@ -1719,9 +1719,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     .qa-duration {
       font-size: 11px;
       font-weight: 700;
-      color: #64748B;
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
+      color: #556B68;
+      background: #F7FAF9;
+      border: 1px solid #DCE6E3;
       border-radius: 999px;
       padding: 2px 8px;
       font-variant-numeric: tabular-nums;
@@ -1731,9 +1731,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
-      color: #475569;
+      background: #F7FAF9;
+      border: 1px solid #DCE6E3;
+      color: #556B68;
       border-radius: 8px;
       padding: 4px 10px;
       font-size: 11.5px;
@@ -1743,9 +1743,9 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     }
 
     .qa-copy-btn:hover {
-      background: #EFF6FF;
-      border-color: #BFDBFE;
-      color: #1D4ED8;
+      background: #DFF6EE;
+      border-color: #BCE3D6;
+      color: #057260;
     }
 
     .qa-copy-btn.copied {
@@ -1768,11 +1768,11 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       align-items: center;
       gap: 6px;
       padding: 10px 14px;
-      background: #F8FAFC;
-      border: 1px solid #E2E8F0;
+      background: #F7FAF9;
+      border: 1px solid #DCE6E3;
       border-radius: 12px;
       width: fit-content;
-      color: #475569;
+      color: #556B68;
       font-size: 12.5px;
     }
 
@@ -1785,7 +1785,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: #2563EB;
+      background: #087561;
       animation: qaDotBounce 1.1s infinite ease-in-out;
     }
 
@@ -1807,8 +1807,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       display: flex;
       align-items: center;
       gap: 8px;
-      background: #F8FAFC;
-      border: 1.5px solid #E2E8F0;
+      background: #F7FAF9;
+      border: 1.5px solid #DCE6E3;
       border-radius: 14px;
       padding: 6px 8px 6px 6px;
       transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
@@ -1816,8 +1816,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     .qa-input-wrap:focus-within {
       background: #FFFFFF;
-      border-color: #2563EB;
-      box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.12);
+      border-color: #087561;
+      box-shadow: 0 0 0 3.5px rgba(8, 117, 97, 0.12);
     }
 
     .qa-input {
@@ -1825,7 +1825,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       border: none;
       background: transparent;
       font-size: 13.5px;
-      color: #0F172A;
+      color: #172E2C;
       outline: none;
       padding: 4px 6px;
       min-width: 0;
@@ -1840,7 +1840,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       height: 34px;
       border-radius: 10px;
       border: none;
-      background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+      background: linear-gradient(135deg, #0FB398 0%, #087561 100%);
       color: #FFFFFF;
       display: flex;
       align-items: center;
@@ -1852,7 +1852,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     .qa-send-btn:hover:not(:disabled) {
       transform: scale(1.05);
-      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+      box-shadow: 0 4px 12px rgba(8, 117, 97, 0.3);
     }
 
     .qa-send-btn:disabled {
@@ -1884,8 +1884,8 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
-      color: #0F172A;
-      border: 1px solid rgba(37, 99, 235, 0.25);
+      color: #172E2C;
+      border: 1px solid rgba(8, 117, 97, 0.25);
       border-radius: 999px;
       padding: 8px 18px;
       font-size: 13px;
@@ -1898,7 +1898,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     .nova-crop-rect {
       position: fixed;
-      border: 2px solid #2563EB;
+      border: 2px solid #087561;
       border-radius: 8px;
       box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.42), 0 0 0 3px rgba(255, 255, 255, 0.65);
       pointer-events: none;
@@ -1909,7 +1909,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
       position: absolute;
       bottom: -26px;
       left: 0;
-      background: #2563EB;
+      background: #087561;
       color: #FFFFFF;
       font-size: 10.5px;
       font-weight: 700;
@@ -2006,7 +2006,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
 
     const badge = document.createElement('div');
     badge.className = 'nova-hl-badge';
-    badge.textContent = '⚠️ بانتظار موافقتك في Nova';
+    badge.textContent = '⚠️ بانتظار موافقتك في رفيق';
     box.appendChild(badge);
 
     positionOverlayToElement(box, el);
@@ -2044,7 +2044,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'nova-fab';
-    btn.setAttribute('aria-label', 'سؤال سريع مع Nova');
+    btn.setAttribute('aria-label', 'سؤال سريع مع رفيق');
     btn.style.pointerEvents = 'auto';
     btn.appendChild(createSparkleIcon(18));
     const fabLbl = document.createElement('span');
@@ -2112,7 +2112,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     const modal = document.createElement('div');
     modal.className = 'qa-modal';
     modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-label', 'Nova سؤال سريع');
+    modal.setAttribute('aria-label', 'رفيق — سؤال سريع');
 
     // Header
     const header = document.createElement('div');
@@ -2131,7 +2131,7 @@ if (!window.__NOVA_CONTENT_INITIALIZED__) {
     titleEl.textContent = 'سؤال سريع';
     const subEl = document.createElement('div');
     subEl.className = 'qa-subtitle';
-    subEl.textContent = 'Nova • تحليل فوري للنص المحدد';
+    subEl.textContent = 'رفيق • تحليل فوري للنص المحدد';
     titleWrap.appendChild(titleEl);
     titleWrap.appendChild(subEl);
 

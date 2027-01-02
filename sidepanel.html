@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-accent="cobalt">
+<html lang="ar" dir="rtl" data-accent="teal" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nova — مساعد المتصفح الذكي</title>
+  <title>رفيق — مساعد المتصفح الذكي</title>
+  <link rel="icon" type="image/png" href="icons/icon16.png" />
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
@@ -19,18 +20,26 @@
             <span class="btn-hover-label">المحادثات</span>
           </button>
 
-          <div class="brand-mark" data-tip="Nova — مساعد المتصفح الذكي" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2.4L14.35 9.65L21.6 12L14.35 14.35L12 21.6L9.65 14.35L2.4 12L9.65 9.65L12 2.4Z" fill="currentColor" />
-              <path d="M18.9 3.1L19.6 5.1L21.6 5.8L19.6 6.5L18.9 8.5L18.2 6.5L16.2 5.8L18.2 5.1L18.9 3.1Z" fill="currentColor" opacity="0.85" />
-            </svg>
+          <div class="brand-mark" data-tip="رفيق — مساعد المتصفح الذكي" aria-hidden="true">
+            <img src="icons/rafiq.svg" alt="" width="28" height="28" class="brand-rafiq-img" />
           </div>
 
-          <span class="brand-name">Nova</span>
-          <button type="button" class="version-pill-btn" id="openChangelogBtn" data-tip="عرض ما الجديد وسجل التحديثات بالصور">v2.5.0</button>
+          <span class="brand-name">رفيق</span>
+          <button type="button" class="version-pill-btn" id="openChangelogBtn" data-tip="عرض ما الجديد وسجل التحديثات بالصور">v3.0.0</button>
         </div>
 
         <div class="header-left">
+          <button type="button" class="icon-btn hover-expand-btn" id="themeToggleBtn" data-tip="تبديل الوضع الفاتح والداكن" aria-label="تبديل المظهر">
+            <svg class="theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <svg class="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.9" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+            </svg>
+            <span class="btn-hover-label">المظهر</span>
+          </button>
+
           <button type="button" class="icon-btn accent-hover hover-expand-btn" id="newChatBtn" data-tip="بدء محادثة جديدة" aria-label="محادثة جديدة">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
               <path d="M12 5V19M5 12H19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
@@ -122,7 +131,7 @@
       <!-- GitHub New Update Available Banner -->
       <div class="update-banner hidden" id="githubUpdateBanner">
         <div class="update-banner-info">
-          <strong id="updateBannerTitle">يتوفر تحديث جديد لـ Nova</strong>
+          <strong id="updateBannerTitle">يتوفر تحديث جديد لـ رفيق</strong>
           <span>حمّل أحدث نسخة للحصول على المزايا والإصلاحات الجديدة.</span>
         </div>
         <div class="update-banner-actions">
@@ -142,7 +151,7 @@
       <div class="api-banner hidden" id="apiKeyBanner">
         <div class="api-banner-text">
           <strong>مفتاح Gemini API مطلوب</strong>
-          <span>أضف مفتاحك في الإعدادات لتفعيل Nova.</span>
+          <span>أضف مفتاحك في الإعدادات لتفعيل رفيق.</span>
         </div>
         <button type="button" class="btn-soft-accent" id="goToSettingsBtn">إعداد المفتاح</button>
       </div>
@@ -286,7 +295,7 @@
             id="chatInput"
             class="composer-input"
             rows="1"
-            placeholder="اسأل Nova أو الصق صورة (Cmd+V)..."
+            placeholder="اسأل رفيق عن أي شيء…"
           ></textarea>
 
           <button type="button" class="composer-send-btn" id="sendMsgBtn" data-tip="إرسال (Enter)" aria-label="إرسال">
@@ -364,7 +373,7 @@
               <path d="M12 2L4 5V11C4 16.55 7.42 21.74 12 23C16.58 21.74 20 16.55 20 11V5L12 2Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" />
               <path d="M9 12L11 14L15 10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-            <span>لا تضف كلمات المرور هنا — عند الحاجة لكلمة مرور سيفتح Nova نموذجاً محلياً آمناً لا يصل لسيرفر AI.</span>
+            <span>لا تضف كلمات المرور هنا — عند الحاجة لكلمة مرور سيفتح رفيق نموذجاً محلياً آمناً لا يصل لسيرفر AI.</span>
           </div>
 
           <button type="submit" class="btn-primary-full" id="saveProfileBtn" data-tip="حفظ بياناتك محلياً على جهازك">حفظ الملف الشخصي</button>
@@ -452,15 +461,15 @@
 
           <!-- Accent Color Theme Picker -->
           <div class="field-group">
-            <label>لون التمييز (مع الثيم الأبيض)</label>
+            <label>لون التمييز</label>
             <div class="accent-swatches" id="accentSwatches">
-              <button type="button" class="accent-swatch active" data-accent-choice="cobalt" title="أزرق كوبالت">
+              <button type="button" class="accent-swatch active" data-accent-choice="teal" title="زمردي رفيق">
+                <span class="swatch-dot teal"></span>
+                <span>رفيق</span>
+              </button>
+              <button type="button" class="accent-swatch" data-accent-choice="cobalt" title="أزرق كوبالت">
                 <span class="swatch-dot cobalt"></span>
                 <span>كوبالت</span>
-              </button>
-              <button type="button" class="accent-swatch" data-accent-choice="emerald" title="أخضر زمردي">
-                <span class="swatch-dot emerald"></span>
-                <span>زمردي</span>
               </button>
               <button type="button" class="accent-swatch" data-accent-choice="violet" title="بنفسجي ملكي">
                 <span class="swatch-dot violet"></span>
@@ -478,7 +487,7 @@
           <div class="toggle-row">
             <div class="toggle-info">
               <span class="toggle-title">التظليل البصري الحي (Visual Highlight)</span>
-              <span class="toggle-desc">إظهار إطار ملون وشارة أنيقة حول العناصر أثناء تفاعل Nova معها.</span>
+              <span class="toggle-desc">إظهار إطار ملون وشارة أنيقة حول العناصر أثناء تفاعل رفيق معها.</span>
             </div>
             <label class="ios-switch">
               <input type="checkbox" id="visualHighlightToggle" checked />
@@ -489,7 +498,7 @@
           <div class="toggle-row">
             <div class="toggle-info">
               <span class="toggle-title">السؤال السريع عند تحديد النص</span>
-              <span class="toggle-desc">إظهار شعار Nova العائم عند تظليل أي نص في الصفحات.</span>
+              <span class="toggle-desc">إظهار شعار رفيق العائم عند تظليل أي نص في الصفحات.</span>
             </div>
             <label class="ios-switch">
               <input type="checkbox" id="quickAskToggle" checked />
@@ -508,7 +517,7 @@
                   <span>تجربة</span>
                 </button>
               </div>
-              <span class="toggle-desc">نغمة هادئة عند إكمال Nova للرد أو المهمة أو طلب موافقتك.</span>
+              <span class="toggle-desc">نغمة هادئة عند إكمال رفيق للرد أو المهمة أو طلب موافقتك.</span>
             </div>
             <label class="ios-switch">
               <input type="checkbox" id="completionSoundToggle" checked />
@@ -532,7 +541,7 @@
 
           <button type="button" class="btn-changelog-row" id="settingsOpenChangelogBtn" data-tip="استعراض جميع التحديثات والإصلاحات بالصور التوضيحية">
             <span>📋 سجل التحديثات وما الجديد</span>
-            <span class="cl-row-badge" id="settingsVersionBadge">v2.5.0</span>
+            <span class="cl-row-badge" id="settingsVersionBadge">v3.0.0</span>
           </button>
         </form>
       </div>
@@ -560,7 +569,7 @@
 
         <div class="drawer-tabs">
           <button type="button" class="drawer-tab active" id="drawerTabChats" data-tip="عرض سجل محادثاتك السابقة">💬 محادثاتي</button>
-          <button type="button" class="drawer-tab" id="drawerTabSaved" data-tip="عرض ردود Nova المحفوظة بالنجمة">
+          <button type="button" class="drawer-tab" id="drawerTabSaved" data-tip="عرض ردود رفيق المحفوظة بالنجمة">
             <span>⭐ محفوظاتي</span>
             <span class="drawer-saved-count" id="savedCountBadge">0</span>
           </button>
@@ -664,7 +673,7 @@
             <input type="text" id="qpLabelInput" maxlength="28" required placeholder="مثال: استخرج الأسعار" />
           </div>
           <div class="field-group">
-            <label for="qpTextInput">الأمر المرسل لـ Nova</label>
+            <label for="qpTextInput">الأمر المرسل لـ رفيق</label>
             <textarea id="qpTextInput" rows="3" required placeholder="مثال: استخرج جميع المنتجات وأسعارها من الصفحة الحالية في قائمة مرتبة..."></textarea>
           </div>
           <div class="field-group">
@@ -708,9 +717,9 @@
             <span class="btn-hover-label">إغلاق</span>
           </button>
           <div class="sheet-title-wrap">
-            <span class="sheet-title" id="changelogModalTitle">ما الجديد في Nova</span>
+            <span class="sheet-title" id="changelogModalTitle">ما الجديد في رفيق</span>
           </div>
-          <span class="cl-top-ver-pill" id="changelogTopVersion">v2.5.0</span>
+          <span class="cl-top-ver-pill" id="changelogTopVersion">v3.0.0</span>
         </div>
 
         <div class="modal-body changelog-body" id="changelogBody"></div>

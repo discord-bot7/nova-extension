@@ -1,13 +1,12 @@
-# ✨ Nova — مساعد المتصفح الذكي (AI Browser Agent)
+# ✈️ رفيق (Rafiq) — مساعد المتصفح الذكي (AI Browser Agent)
 
-[![Latest Release](https://img.shields.io/github/v/release/discord-bot7/nova-extension?label=الإصدار&color=2563EB&style=flat-square)](https://github.com/discord-bot7/nova-extension/releases/latest)
-[![Manifest V3](https://img.shields.io/badge/Manifest-V3-059669?style=flat-square)](manifest.json)
-[![Browsers](https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave-Ready-0F172A?style=flat-square)](https://github.com/discord-bot7/nova-extension/releases)
-[![Powered by Gemini](https://img.shields.io/badge/Powered%20by-Gemini%20API-7C3AED?style=flat-square)](https://aistudio.google.com/apikey)
+[![Latest Release](https://img.shields.io/github/v/release/discord-bot7/nova-extension?label=الإصدار&color=087561&style=flat-square)](https://github.com/discord-bot7/nova-extension/releases/latest)
+[![Website](https://img.shields.io/badge/الموقع-Live%20Demo-0fb398?style=flat-square)](https://discord-bot7.github.io/nova-extension/)
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-057260?style=flat-square)](manifest.json)
+[![Browsers](https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave-Ready-172e2c?style=flat-square)](https://github.com/discord-bot7/nova-extension/releases)
+[![Powered by Gemini](https://img.shields.io/badge/Powered%20by-Gemini%20API-087561?style=flat-square)](https://aistudio.google.com/apikey)
 
-إضافة متصفح عربية متكاملة (Manifest V3) تعمل على **Google Chrome** و**Microsoft Edge** و**Brave** بدون أي أدوات بناء (Vanilla JS / HTML5 / CSS3)، وتعتمد على **Gemini API**.
-
-> **[📥 تحميل أحدث إصدار (`v2.5.0`) واستعراض كل التحديثات بالصور ← صفحة Releases](https://github.com/discord-bot7/nova-extension/releases)**
+> **[🌐 الموقع التعريفي الرسمي](https://discord-bot7.github.io/nova-extension/)** • **[📥 تحميل أحدث إصدار (`v3.0.0` ZIP)](https://github.com/discord-bot7/nova-extension/archive/refs/tags/v3.0.0.zip)** • **[📋 جميع الإصدارات (Releases)](https://github.com/discord-bot7/nova-extension/releases)**
 
 ---
 
@@ -72,6 +71,11 @@ git clone https://github.com/discord-bot7/nova-extension.git
 
 ## 📋 سجل التحديثات (Changelog)
 > لاستعراض كل إصدار في صفحة منظمة مع روابط التحميل والمقارنة بين النسخ: **[افتح صفحة GitHub Releases](https://github.com/discord-bot7/nova-extension/releases)**
+
+### `v3.0.0` — تحويل التصميم الكامل إلى هوية «رفيق» البصرية
+![تحديث v3.0.0](docs/images/updates/v3.0.0-rafiq-design.svg)
+- **✨ ما أضفناه:** هوية وأيقونة **رفيق** الزمردية (`#087561` / `#DFF6EE` / `#F7FAF9`) مع **وضع داكن متكامل (`#101819` / `#77E3C3`)** وزر تبديل المظهر في الهيدر، وتصميم الموقع التعريفي بهوية رفيق (`Readex Pro` + الطائرة الورقية).
+- **⚡ تحسينات:** الحفاظ الكامل **100%** على جميع المزايا والوظائف البرمجية الحالية بدون أخذ أي كود وظيفي من مشروع رفيق.
 
 ### `v2.5.0` — سجل التحديثات المصوّر التلقائي (What's New)
 ![تحديث v2.5.0](docs/images/updates/v2.5.0-changelog.svg)

@@ -32,7 +32,8 @@ const DEFAULT_SETTINGS = {
   completionSound: true,
   customSensitiveKeywords: '',
   interactionMode: 'chat',
-  accentTheme: 'cobalt'
+  accentTheme: 'teal',
+  themeMode: 'light'
 };
 
 const DEFAULT_QUICK_PROMPTS = [
@@ -138,6 +139,7 @@ const el = {
   activeTabDomain: document.getElementById('activeTabDomain'),
   tokenCounterPill: document.getElementById('tokenCounterPill'),
   tokenCountValue: document.getElementById('tokenCountValue'),
+  themeToggleBtn: document.getElementById('themeToggleBtn'),
   newChatBtn: document.getElementById('newChatBtn'),
   exportChatBtn: document.getElementById('exportChatBtn'),
   clearChatBtn: document.getElementById('clearChatBtn'),
@@ -810,7 +812,7 @@ function setInteractionMode(mode, persist = true) {
   } else {
     el.modeHintBadge.textContent = 'توفير التوكنز';
     el.modeHintBadge.classList.remove('agent-active');
-    el.chatInput.placeholder = 'اسأل Nova أو الصق صورة (Cmd+V)...';
+    el.chatInput.placeholder = 'اسأل رفيق عن أي شيء…';
   }
 
   if (persist) {
@@ -819,8 +821,21 @@ function setInteractionMode(mode, persist = true) {
   }
 }
 
+function applyColorMode(mode, persist = false) {
+  const valid = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = valid;
+  if (el.themeToggleBtn) {
+    el.themeToggleBtn.dataset.tip = valid === 'dark' ? 'التبديل للوضع الفاتح' : 'التبديل للوضع الداكن';
+  }
+  if (persist) {
+    currentSettings.themeMode = valid;
+    chrome.storage.local.set({ nova_settings: currentSettings }).catch(() => {});
+  }
+}
+
 function applyAccentTheme(themeName, persist = false) {
-  const valid = ['cobalt', 'emerald', 'violet', 'obsidian'].includes(themeName) ? themeName : 'cobalt';
+  const normalized = themeName === 'emerald' ? 'teal' : themeName;
+  const valid = ['teal', 'cobalt', 'violet', 'obsidian'].includes(normalized) ? normalized : 'teal';
   document.documentElement.dataset.accent = valid;
   el.accentSwatches.querySelectorAll('.accent-swatch').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.accentChoice === valid);
@@ -973,7 +988,7 @@ async function toggleStarMessage(msg) {
     id: `sav_${Date.now()}`,
     msgId: msg.id,
     convId: activeConvId,
-    convTitle: (currentConversation && currentConversation.title) || 'محادثة Nova',
+    convTitle: (currentConversation && currentConversation.title) || 'محادثة رفيق',
     text: msg.text || '',
     createdAt: Date.now()
   });
@@ -994,7 +1009,7 @@ function renderDrawerList() {
     if (filteredSaved.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'drawer-empty';
-      empty.textContent = query ? 'لا توجد نتائج مطابقة.' : 'اضغط نجمة (☆) أعلى أي رد من Nova لحفظه هنا والرجوع إليه لاحقاً.';
+      empty.textContent = query ? 'لا توجد نتائج مطابقة.' : 'اضغط نجمة (☆) أعلى أي رد من رفيق لحفظه هنا والرجوع إليه لاحقاً.';
       el.drawerListContainer.appendChild(empty);
       return;
     }
@@ -1178,7 +1193,7 @@ function exportActiveConversationMarkdown() {
     return;
   }
 
-  const title = (currentConversation && currentConversation.title) || 'محادثة Nova';
+  const title = (currentConversation && currentConversation.title) || 'محادثة رفيق';
   const lines = [`# ${title}`, `_تاريخ التصدير: ${new Date().toLocaleString('ar-SA')}_`, ''];
 
   for (const m of msgs) {
@@ -1187,7 +1202,7 @@ function exportActiveConversationMarkdown() {
       if (m.selectedQuote) lines.push(`> ${m.selectedQuote.replace(/\n/g, '\n> ')}\n`);
       lines.push(m.text || '', '');
     } else {
-      lines.push(`### ✨ Nova${m.durationMs ? ` (${formatDurationArabic(m.durationMs)})` : ''}:`);
+      lines.push(`### ✨ رفيق${m.durationMs ? ` (${formatDurationArabic(m.durationMs)})` : ''}:`);
       lines.push(m.text || '', '', '---', '');
     }
   }
@@ -1235,13 +1250,64 @@ function renderWelcomeState() {
   const wrap = document.createElement('div');
   wrap.className = 'welcome-state';
 
-  const orb = document.createElement('div');
-  orb.className = 'welcome-orb';
-  orb.appendChild(Icons.sparkle(26));
+  const heroSvg = makeSvg([
+    { tag: 'defs', id: 'rfqHeroDefs' }
+  ], 188, '0 0 240 132');
+  heroSvg.setAttribute('class', 'rafiq-hero');
+  heroSvg.removeAttribute('width');
+  heroSvg.removeAttribute('height');
+  const defs = heroSvg.querySelector('defs');
+  const mkGrad = (id, x1, y1, x2, y2, stops) => {
+    const g = document.createElementNS(SVG_NS, 'linearGradient');
+    g.setAttribute('id', id);
+    g.setAttribute('x1', x1); g.setAttribute('y1', y1);
+    g.setAttribute('x2', x2); g.setAttribute('y2', y2);
+    for (const [off, col, op] of stops) {
+      const s = document.createElementNS(SVG_NS, 'stop');
+      if (off !== null) s.setAttribute('offset', off);
+      s.setAttribute('stop-color', col);
+      if (op) s.setAttribute('stop-opacity', op);
+      g.appendChild(s);
+    }
+    return g;
+  };
+  defs.appendChild(mkGrad('rfqWing', '0', '0.75', '1', '0', [[null, '#30bc9b'], ['.5', '#74e3c5'], ['1', '#b1f6dc']]));
+  defs.appendChild(mkGrad('rfqFront', '0', '1', '.75', '0', [[null, '#048671'], ['.52', '#14b49c'], ['1', '#76e2c4']]));
+  defs.appendChild(mkGrad('rfqFold', '0', '1', '1', '0', [[null, '#126158'], ['1', '#3dc9aa']]));
+  const shade = document.createElementNS(SVG_NS, 'radialGradient');
+  shade.setAttribute('id', 'rfqShade');
+  const sh1 = document.createElementNS(SVG_NS, 'stop'); sh1.setAttribute('stop-color', '#08755f'); sh1.setAttribute('stop-opacity', '.16');
+  const sh2 = document.createElementNS(SVG_NS, 'stop'); sh2.setAttribute('offset', '1'); sh2.setAttribute('stop-color', '#0e8979'); sh2.setAttribute('stop-opacity', '0');
+  shade.appendChild(sh1); shade.appendChild(sh2);
+  defs.appendChild(shade);
+
+  const appendShape = (parent, tag, attrs) => {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    parent.appendChild(n);
+    return n;
+  };
+  appendShape(heroSvg, 'ellipse', { cx: '126', cy: '117', rx: '49', ry: '6', fill: 'url(#rfqShade)' });
+  appendShape(heroSvg, 'path', { class: 'rafiq-trail', d: 'M13 74C20 114 77 111 71 86C64 61 26 92 53 108Q77 123 109 85' });
+  const planeG = appendShape(heroSvg, 'g', { class: 'rafiq-plane' });
+  appendShape(planeG, 'path', { fill: 'url(#rfqFold)', d: 'M103 65 110 97 177 15Z' });
+  appendShape(planeG, 'path', { fill: '#087564', d: 'M110 97 143 81 123 68Z' });
+  appendShape(planeG, 'path', { fill: 'url(#rfqWing)', d: 'M66 50 174 14Q177 13 178 15L104 67 66 55Q60 52 66 50Z' });
+  appendShape(planeG, 'path', { fill: 'url(#rfqFront)', d: 'M117 73 178 15Q179 15 178 19L151 102Q150 105 147 103Z' });
+  appendShape(planeG, 'path', { fill: '#d4fff2', d: 'M104 67 178 15 109 69 110 97Z' });
+  appendShape(planeG, 'path', { fill: '#ffffff', opacity: '.57', d: 'M117 73 178 15 120 73 150 103Z' });
+  appendShape(heroSvg, 'path', { class: 'rafiq-spark', d: 'M73 14q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10' });
+  appendShape(heroSvg, 'path', { class: 'rafiq-spark', d: 'M188 62q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8' });
+  const dotsG = appendShape(heroSvg, 'g', { fill: '#81c9b3' });
+  appendShape(dotsG, 'circle', { cx: '97', cy: '15', r: '2' });
+  appendShape(dotsG, 'circle', { cx: '206', cy: '48', r: '2.7' });
+  appendShape(dotsG, 'circle', { cx: '46', cy: '53', r: '2.5' });
+
+  const orb = heroSvg;
 
   const title = document.createElement('h1');
   title.className = 'welcome-title';
-  title.textContent = 'أهلاً بك في Nova';
+  title.textContent = 'كيف أقدر أساعدك؟';
 
   const sub = document.createElement('p');
   sub.className = 'welcome-sub';
@@ -1509,7 +1575,7 @@ function buildMessageElement(msg, isLatestAssistant = false) {
   dot.className = 'msg-assistant-dot';
   dot.appendChild(Icons.sparkle(11));
   const brandLabel = document.createElement('span');
-  brandLabel.textContent = 'Nova';
+  brandLabel.textContent = 'رفيق';
   brand.appendChild(dot);
   brand.appendChild(brandLabel);
 
@@ -1563,7 +1629,7 @@ function buildMessageElement(msg, isLatestAssistant = false) {
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'msg-copy-btn';
-  copyBtn.dataset.tip = 'نسخ رد Nova';
+  copyBtn.dataset.tip = 'نسخ رد رفيق';
   copyBtn.appendChild(Icons.copy(12));
   const copyTxt = document.createElement('span');
   copyTxt.textContent = 'نسخ';
@@ -1648,7 +1714,7 @@ function updateLiveStreamBubble(partialText) {
     dot.className = 'msg-assistant-dot';
     dot.appendChild(Icons.sparkle(11));
     const lbl = document.createElement('span');
-    lbl.textContent = 'Nova يكتب الآن...';
+    lbl.textContent = 'رفيق يكتب الآن...';
     brand.appendChild(dot);
     brand.appendChild(lbl);
     head.appendChild(brand);
@@ -2439,7 +2505,7 @@ async function sendMessage(overrideText = null) {
   // Unlock Web Audio cleanly inside user click gesture
   getAudioContext();
 
-  liveSteps = [{ text: 'جاري الإرسال إلى Nova...', stepType: 'info' }];
+  liveSteps = [{ text: 'جاري الإرسال إلى رفيق...', stepType: 'info' }];
   liveStreamingText = '';
   isConvRunning = true;
   currentRunStartedAt = Date.now();
@@ -2837,7 +2903,8 @@ async function loadSettingsAndPrompts() {
   el.completionSoundToggle.checked = currentSettings.completionSound !== false;
   el.sensitiveKeywordsInput.value = currentSettings.customSensitiveKeywords || '';
 
-  applyAccentTheme(currentSettings.accentTheme || 'cobalt', false);
+  applyColorMode(currentSettings.themeMode || 'light', false);
+  applyAccentTheme(currentSettings.accentTheme || 'teal', false);
 
   if (currentSettings.apiKey && currentSettings.apiKey.trim()) {
     lastFetchedKey = currentSettings.apiKey.trim();
@@ -2895,7 +2962,8 @@ async function saveSettings(e) {
     completionSound: el.completionSoundToggle.checked,
     customSensitiveKeywords: el.sensitiveKeywordsInput.value.trim(),
     interactionMode: activeMode,
-    accentTheme: document.documentElement.dataset.accent || 'cobalt'
+    accentTheme: document.documentElement.dataset.accent || 'teal',
+    themeMode: document.documentElement.dataset.theme || 'light'
   };
 
   await chrome.storage.local.set({ nova_settings: currentSettings });
@@ -2972,6 +3040,12 @@ function bindEvents() {
     if (e.target === el.historyDrawerBackdrop) closeDrawer();
   });
   el.drawerNewChatBtn.addEventListener('click', createNewConversation);
+  if (el.themeToggleBtn) {
+    el.themeToggleBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyColorMode(next, true);
+    });
+  }
   el.newChatBtn.addEventListener('click', createNewConversation);
   el.exportChatBtn.addEventListener('click', exportActiveConversationMarkdown);
 
@@ -3378,7 +3452,7 @@ async function openChangelogModal({ isRemotePreview = false, autoOpened = false 
   const latest = releases[0];
   el.changelogModalTitle.textContent = isRemotePreview
     ? 'تحديث جديد متاح على GitHub'
-    : (autoOpened ? '🎉 تم تحديث Nova بنجاح!' : 'سجل التحديثات وما الجديد');
+    : (autoOpened ? '🎉 تم تحديث رفيق بنجاح!' : 'سجل التحديثات وما الجديد');
   el.changelogTopVersion.textContent = `v${latest.version || localVer}`;
 
   const hero = document.createElement('div');
@@ -3397,7 +3471,7 @@ async function openChangelogModal({ isRemotePreview = false, autoOpened = false 
 
   const titleEl = document.createElement('h3');
   titleEl.className = 'cl-title';
-  titleEl.textContent = latest.title || `تحديث Nova v${latest.version}`;
+  titleEl.textContent = latest.title || `تحديث رفيق v${latest.version}`;
 
   hero.appendChild(heroHead);
   hero.appendChild(titleEl);
@@ -3470,7 +3544,7 @@ async function checkForGitHubUpdate() {
     if (!res.ok) return;
     const remoteManifest = await res.json();
     if (remoteManifest && remoteManifest.version && isNewerSemver(remoteManifest.version, localVer)) {
-      el.updateBannerTitle.textContent = `تحديث جديد متاح لـ Nova (v${remoteManifest.version})`;
+      el.updateBannerTitle.textContent = `تحديث جديد متاح لـ رفيق (v${remoteManifest.version})`;
       el.updateDownloadLink.href = `https://github.com/${GITHUB_REPO_SLUG}/archive/refs/heads/main.zip`;
       try {
         const clRes = await fetch(`${GITHUB_CHANGELOG_RAW}?t=${Date.now()}`, { cache: 'no-store' });
